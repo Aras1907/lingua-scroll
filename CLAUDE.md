@@ -16,15 +16,18 @@ subtitles where every word is tappable. Current language: **European Portuguese 
 - Words tab: saved words, SM-2 spaced-repetition review (word + its sentence → meaning), export to Anki TSV / CSV / JSON /
   Markdown / plain text via the share sheet or clipboard.
 
-## Subtitle accuracy: the core rule
+## Subtitle accuracy: two tiers, always labelled
 
-Subtitles are **never machine-generated**. `tools/build_catalog.py` keeps only videos that have
-**human-made** `pt-PT`/`pt` caption tracks on YouTube (`--write-subs`, never `--write-auto-subs`). The
-creator wrote them, so the text matches what's spoken, subject to their own timing and editing.
-Real YouTube Shorts almost never have human captions, so the Shorts feed uses clips of captioned
-videos instead, cut on sentence boundaries (`make_clips`).
+1. **Human subtitles** (`captions: "pt-PT"|"pt"`): caption tracks written by the creator
+   (`tools/sources.txt`, fetched with `--write-subs`). Always preferred.
+2. **Auto subtitles** (`captions: "auto"`): YouTube's own speech recognition, original-language track
+   `pt-orig` (`tools/sources_auto.txt`, `AUTO=1 tools/fetch_content.sh`). Only for `AUTO_CHANNELS`
+   (European Portuguese teachers). These bring real vertical Shorts. They can contain mistakes.
 
-Do not add auto-captions, Whisper or other ASR output without labelling it in the UI as machine-made.
+The UI always labels tier 2 ("Auto subtitles: may contain mistakes" on Watch and Shorts, "Auto subs" on
+cards). Users can hide it in You → "Include auto-subtitled videos" (`Store.showAuto`; `Store.videos` and
+`Store.clips` are already filtered). No subtitle system is 100% accurate; human captions are the closest.
+The Shorts feed mixes real Shorts with 25–60 s clips of long videos cut on sentence boundaries (`make_clips`).
 
 TikTok/Instagram/Facebook were evaluated: no human captions are available there, Instagram needs a
 login, and Instagram/Facebook embeds don't report playback time (needed to sync subtitles).
@@ -48,7 +51,8 @@ assets/
   subs/<id>.json   [[startMs, endMs, text], ...]: generated
   dict.json        compact pt→en dictionary limited to words in the subtitles: generated
 tools/
-  sources.txt          channels/searches to pull from (pt-PT only)
+  sources.txt          channels/searches with human captions (pt-PT only)
+  sources_auto.txt     pt-PT channels fetched with YouTube auto-captions
   fetch_content.sh     yt-dlp: info.json + human pt captions (json3) into a raw dir
   build_catalog.py     raw → catalog.json + subs/ + clips; filters non-PT TEDx, Brazil-titled, non-embeddable
   build_dictionary.py  kaikki.org Wiktionary JSONL → dict.json (streams 600 MB, ~35 MB RAM)
@@ -62,9 +66,10 @@ test/widget_test.dart  unit tests: cueAt, tokenize, SRS, export escaping (incl. 
 flutter analyze && flutter test
 
 # Refresh content (dev machine only; needs yt-dlp + node, ~1 req/s)
-RAW=/some/scratch/raw
-tools/fetch_content.sh "$RAW"
-python3 -I tools/build_catalog.py "$RAW" assets
+RAW=/some/scratch/raw; RAWAUTO=/some/scratch/rawauto
+tools/fetch_content.sh "$RAW"                 # human captions
+AUTO=1 tools/fetch_content.sh "$RAWAUTO"      # YouTube auto-captions (pt-orig)
+python3 -I tools/build_catalog.py "$RAW" "$RAWAUTO" assets
 curl -L -o /some/scratch/pt.jsonl https://kaikki.org/dictionary/Portuguese/kaikki.org-dictionary-Portuguese.jsonl
 python3 -I tools/build_dictionary.py /some/scratch/pt.jsonl assets
 
@@ -87,6 +92,10 @@ Gradle builds in parallel.
 - No state-management package: one `Store` ChangeNotifier + `ListenableBuilder` at the root.
 - Don't call `store.*` setters from `initState` synchronously (it notifies during build); use a
   post-frame callback (see `WatchPage.initState`).
+- `youtube_player_iframe` draws its WebView in an **overlay above the page**: never stack Flutter widgets on
+  top of the player (they get hidden) and don't rely on parent gesture detectors over it. Shorts lays
+  player/subtitle/info out in a Column and forwards swipes/taps from the page via the `LsGesture` JS channel.
+- YouTube's own captions are unloaded on play (`CaptionSync.startSync`); the app draws its own.
 - External links: only fixed `https` hosts in `word_sheet.dart`, words always `Uri.encodeComponent`-ed.
 - Online dictionary text is rendered as plain `Text` (HTML stripped), never as HTML.
 - Adding a language: add sources + a `languages` entry with `ready: true`, generate assets per

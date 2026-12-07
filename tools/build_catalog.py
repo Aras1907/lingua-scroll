@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Turn yt-dlp output (info.json + human-made pt captions in json3) into app assets.
+"""Turn yt-dlp output (info.json + pt captions in json3) into app assets.
 
-Usage: python3 -I tools/build_catalog.py <raw_dir> <assets_dir>
+Usage: python3 -I tools/build_catalog.py <raw_dir> [<auto_raw_dir>] <assets_dir>
 Writes <assets_dir>/catalog.json and <assets_dir>/subs/<id>.json ([[startMs, endMs, text], ...]).
-Videos without HUMAN Portuguese captions are skipped: accuracy over quantity.
+Human captions (pt-PT/pt) always win. YouTube auto-captions (pt-orig, from <auto_raw_dir>) are only
+used for AUTO_CHANNELS and are marked "captions": "auto" so the app can label and filter them.
 """
 import json, os, re, sys, glob
 
-RAW, OUT = sys.argv[1], sys.argv[2]
+RAWS, OUT = sys.argv[1:-1], sys.argv[-1]
 os.makedirs(os.path.join(OUT, "subs"), exist_ok=True)
 
+AUTO_CHANNELS = {"Practice Portuguese", "Portuguese Lab", "Portuguese With Leo"}  # all European Portuguese teachers
 ALLOWED_CHANNELS = {"Portuguese With Leo", "Practice Portuguese", "Portuguese Lab", "TEDx Talks"}
 # Only TEDx events held in Portugal (TEDxPorto must not match TEDxPortoAlegre, which is Brazilian).
 PT_TEDX = re.compile(r"TEDx(" + "|".join([
@@ -28,7 +30,7 @@ TOPICS = [
     ("Conversation", r"conversa|conversation|diálogo|dialog|podcast|entrevista|interview|chat"),
     ("Culture", r"cultur|tradi|natal|christmas|festa|fado|santos"),
     ("History", r"históri|history|império|empire|revolu|25 de abril|salazar|século|descobrimentos|origem|origin"),
-    ("Food", r"comida|food|cozinha|receita|recipe|restaurante|café|coffee|pastel|bacalhau|vinho|wine|eat|comer"),
+    ("Food", r"\b(comida|food|cozinha|receitas?|recipes?|restaurantes?|café|coffee|past[eé]is|pastel|bacalhau|vinhos?|wine|eat|eating|comer)\b"),
     ("Travel", r"viag|travel|turis|tourist|cidade|city|aeroporto|comboio|train|visit"),
     ("Daily life", r"rotina|routine|casa|home|trabalho|work|job|salário|wage|renda|rent|vida|life|dia a dia|shopping|supermercado"),
     ("Science & Tech", r"ciência|science|tecnolog|technology|espaço|space|digital|internet|dados|data|inteligência artificial|robô|física|biolog|cérebro|brain"),
@@ -103,8 +105,11 @@ def make_clips(cues, max_clips=4, min_ms=25_000, max_ms=60_000):
 
 
 videos, clips = [], []
-for info_path in sorted(glob.glob(os.path.join(RAW, "*.info.json"))):
+seen = set()
+for RAW, info_path in [(r, p) for r in RAWS for p in sorted(glob.glob(os.path.join(r, "*.info.json")))]:
     vid = os.path.basename(info_path)[: -len(".info.json")]
+    if vid in seen:  # first raw dir (human captions) wins
+        continue
     info = json.load(open(info_path, encoding="utf-8"))
     channel = info.get("channel") or ""
     title = info.get("title") or ""
@@ -118,9 +123,10 @@ for info_path in sorted(glob.glob(os.path.join(RAW, "*.info.json"))):
         continue
     if not info.get("playable_in_embed", True) or info.get("is_live") or info.get("availability") not in (None, "public"):
         continue
-    subs = [p for lang in ("pt-PT", "pt") for p in [os.path.join(RAW, f"{vid}.{lang}.json3")] if os.path.exists(p)]
+    langs = ("pt-PT", "pt") + (("pt-orig",) if channel in AUTO_CHANNELS else ())
+    subs = [p for lang in langs for p in [os.path.join(RAW, f"{vid}.{lang}.json3")] if os.path.exists(p)]
     if not subs:
-        continue  # no human captions -> not accurate enough
+        continue  # no usable captions
     cues = cues_from_json3(subs[0])
     if len(cues) < 3:
         continue
@@ -129,6 +135,7 @@ for info_path in sorted(glob.glob(os.path.join(RAW, "*.info.json"))):
     w, h = info.get("width") or 16, info.get("height") or 9
     is_short = "/shorts/" in (info.get("webpage_url") or "") or (dur <= 180 and h > w)
     json.dump(cues, open(os.path.join(OUT, "subs", f"{vid}.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    seen.add(vid)
     desc = (info.get("description") or "")[:400]
     videos.append({
         "id": vid,
@@ -137,7 +144,7 @@ for info_path in sorted(glob.glob(os.path.join(RAW, "*.info.json"))):
         "duration": dur,
         "short": is_short,
         "topics": topics_for(title, " ".join(info.get("tags") or []), desc, channel),
-        "captions": os.path.basename(subs[0]).split(".")[-2],
+        "captions": "auto" if subs[0].endswith(".pt-orig.json3") else os.path.basename(subs[0]).split(".")[-2],
         "words": words,
         "wpm": round(words / max(dur / 60, 0.5)),
         "date": info.get("upload_date") or "",

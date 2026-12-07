@@ -91,7 +91,7 @@ class VideoCard extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(video.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 4),
-                  Text('${video.channel} · ${views(video.views)} · ${video.level}',
+                  Text('${video.channel} · ${views(video.views)} · ${video.level}${video.auto ? ' · Auto subs' : ''}',
                       style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant), maxLines: 1, overflow: TextOverflow.ellipsis),
                 ]),
               ),

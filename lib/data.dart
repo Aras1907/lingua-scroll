@@ -34,6 +34,9 @@ class Video {
         short = j['short'],
         topics = List<String>.from(j['topics']);
 
+  /// Subtitles from YouTube speech recognition rather than written by a person.
+  bool get auto => captions == 'auto';
+
   String get thumb => 'https://i.ytimg.com/vi/$id/${short ? 'oar2' : 'hqdefault'}.jpg';
   String get thumbFallback => 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
 
@@ -206,13 +209,17 @@ class SavedWord {
 /// All persistent user state. One ChangeNotifier keeps the UI in sync without extra packages.
 class Store extends ChangeNotifier {
   final SharedPreferences _p;
-  final List<Video> videos;
+  final List<Video> _videos;
   final Dictionary dict;
   final Map<String, List<Cue>> _subs = {};
 
-  final List<Clip> clips;
+  final List<Clip> _clips;
 
-  Store._(this._p, this.videos, this.dict, this.clips) {
+  /// Catalog filtered by the "auto subtitles" setting.
+  List<Video> get videos => showAuto ? _videos : _videos.where((v) => !v.auto).toList();
+  List<Clip> get clips => showAuto ? _clips : _clips.where((c) => !c.video.auto).toList();
+
+  Store._(this._p, this._videos, this.dict, this._clips) {
     words = [
       for (final s in _p.getStringList('words') ?? const []) SavedWord.fromJson(jsonDecode(s)),
     ];
@@ -249,6 +256,10 @@ class Store extends ChangeNotifier {
   double get subtitleSize => _p.getDouble('subtitleSize') ?? 20;
   set subtitleSize(double v) => _set(() => _p.setDouble('subtitleSize', v));
 
+  /// Also show videos whose subtitles come from YouTube's speech recognition (may contain mistakes).
+  bool get showAuto => _p.getBool('showAuto') ?? true;
+  set showAuto(bool v) => _set(() => _p.setBool('showAuto', v));
+
   bool get onboarded => _p.getBool('onboarded') ?? false;
   set onboarded(bool v) => _set(() => _p.setBool('onboarded', v));
 
@@ -263,7 +274,7 @@ class Store extends ChangeNotifier {
   }
 
   List<String> get topics => ({for (final v in videos) ...v.topics}.toList()..sort());
-  Video? byId(String id) => videos.where((v) => v.id == id).firstOrNull;
+  Video? byId(String id) => _videos.where((v) => v.id == id).firstOrNull;
 
   Future<List<Cue>> subtitles(String id) async {
     if (_subs[id] case final c?) return c;
@@ -305,8 +316,19 @@ class Store extends ChangeNotifier {
     final ranked = [...clips]
       ..shuffle(rnd)
       ..sort((a, b) => (score(b.video) - (watchedClips.contains(b.key) ? 50 : 0)).compareTo(score(a.video) - (watchedClips.contains(a.key) ? 50 : 0)));
+    // real Shorts are rare (few have captions): show one, then three clips, so they aren't buried
+    final real = ranked.where((c) => c.video.short).toList();
+    ranked.removeWhere((c) => c.video.short);
     final out = <Clip>[];
-    while (ranked.isNotEmpty) {
+    while (ranked.isNotEmpty || real.isNotEmpty) {
+      if (real.isNotEmpty && out.length % 4 == 0) {
+        out.add(real.removeAt(0));
+        continue;
+      }
+      if (ranked.isEmpty) {
+        out.addAll(real);
+        break;
+      }
       final i = ranked.indexWhere((c) => out.isEmpty || c.video.id != out.last.video.id);
       out.add(ranked.removeAt(i < 0 ? 0 : i));
     }

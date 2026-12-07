@@ -1,0 +1,8 @@
+# url  max_items   -- European Portuguese channels WITHOUT human captions.
+# Fetched with AUTO=1: YouTube's automatic speech-recognition track (pt-orig) is used and labelled
+# "Auto subtitles" in the app. Human captions always win when a video has both.
+https://www.youtube.com/@PracticePortuguese/shorts 150
+https://www.youtube.com/@PracticePortuguese/videos 120
+https://www.youtube.com/@portugueselab/shorts 80
+https://www.youtube.com/@portugueselab/videos 80
+https://www.youtube.com/@PortugueseWithLeo/shorts 120

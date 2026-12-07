@@ -30,12 +30,15 @@ for video.
 | **Export** | Anki (TSV, ready to import), CSV (Excel/Sheets), JSON (backup), Markdown, plain text. Share to any app or copy to the clipboard. |
 | **Recommendations** | Optional. Ranks the feed and Shorts by your chosen interests plus what you watch (recent views count more). Everything is computed on the phone. |
 
-## Why the subtitles are accurate
+## Subtitles: human first, automatic clearly labelled
 
-Speech recognition (YouTube auto-captions, Whisper, …) makes mistakes, especially with European
-Portuguese's reduced vowels. LinguaScroll avoids it entirely: **a video is included only if its creator
-uploaded a human-written Portuguese caption track.** Any errors left are the creator's own (usually
-small timing or editing choices), not misheard words.
+- **Human subtitles** (most of the catalog): written by the video's creator. Any errors left are the
+  creator's own small timing or editing choices, not misheard words.
+- **Auto subtitles**: detected automatically by YouTube's speech recognition. They bring in many more
+  videos and real vertical Shorts from European Portuguese teachers (Practice Portuguese, Portuguese Lab).
+  Speech recognition is never 100% accurate, especially with European Portuguese's reduced vowels, so
+  these are marked *Auto subtitles: may contain mistakes*. Turn them off in **You → Include
+  auto-subtitled videos**.
 
 Sources today: *Portuguese With Leo* (European Portuguese teacher, captions written by him) and
 TEDx talks recorded at events in Portugal with Portuguese captions. Brazilian events (e.g. TEDxPortoAlegre),
@@ -45,9 +48,10 @@ talks whose audio isn't Portuguese, and videos that can't be embedded are filter
 
 Investigated and deliberately not included yet:
 
-- **No human captions.** TikTok, Instagram Reels and Facebook videos from Portuguese creators have no
+- **No captions at all.** TikTok, Instagram Reels and Facebook videos from Portuguese creators have no
   caption tracks to download (checked with yt-dlp on Practice Portuguese's TikTok: zero subtitle tracks).
-  Subtitles would have to come from speech recognition, which breaks the accuracy rule above.
+  Subtitles would have to come from running speech recognition (e.g. Whisper) on the audio ourselves.
+  Many of the same creators publish the same Shorts on YouTube, and those are already in the app with auto subtitles.
 - **No timing from the player.** Instagram and Facebook embeds don't tell the app the current playback
   time, so tappable subtitles can't be synced. TikTok's embed player does, so TikTok is the most
   realistic next platform *if* machine-made subtitles, clearly labelled, are acceptable.

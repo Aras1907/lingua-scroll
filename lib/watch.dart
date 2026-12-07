@@ -12,10 +12,18 @@ mixin CaptionSync<T extends StatefulWidget> on State<T> {
   late YoutubePlayerController player;
   List<Cue> cues = const [];
   int cue = -1;
-  StreamSubscription? _sub;
+  StreamSubscription? _sub, _stateSub;
   bool _pausedForWord = false;
 
   void startSync() {
+    // YouTube may still draw its own (sometimes auto-translated) captions; ours replace them.
+    _stateSub = player.stream.listen((v) {
+      if (v.playerState == PlayerState.playing) {
+        player.webViewController
+            .runJavaScript("try{player.unloadModule('captions');player.unloadModule('cc');}catch(e){}")
+            .catchError((_) {});
+      }
+    });
     _sub = player.videoStateStream.listen((s) {
       final i = cueAt(cues, s.position.inMilliseconds);
       if (i != cue && mounted) setState(() => cue = i);
@@ -47,7 +55,10 @@ mixin CaptionSync<T extends StatefulWidget> on State<T> {
     }
   }
 
-  void stopSync() => _sub?.cancel();
+  void stopSync() {
+    _sub?.cancel();
+    _stateSub?.cancel();
+  }
 }
 
 /// Index of the cue showing at [ms], or -1 between lines. Binary search: called every 100 ms.
@@ -188,7 +199,9 @@ class _WatchPageState extends State<WatchPage> with CaptionSync {
                     Text('${v.channel} · ${v.length} · ${v.wpm} words/min', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
                     const SizedBox(height: 8),
                     Wrap(spacing: 6, runSpacing: 6, children: [
-                      const Pill(icon: Icons.verified, label: 'Human subtitles'),
+                      v.auto
+                          ? const Pill(icon: Icons.auto_awesome, label: 'Auto subtitles: may contain mistakes')
+                          : const Pill(icon: Icons.verified, label: 'Human subtitles'),
                       Pill(label: v.level),
                       for (final t in v.topics) Pill(label: t),
                     ]),

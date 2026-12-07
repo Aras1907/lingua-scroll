@@ -212,6 +212,12 @@ class ProfilePage extends StatelessWidget {
         value: store.recommend,
         onChanged: (v) => store.recommend = v,
       ),
+      SwitchListTile(
+        title: const Text('Include auto-subtitled videos'),
+        subtitle: const Text('More videos and real Shorts, but their subtitles come from speech recognition and can contain mistakes'),
+        value: store.showAuto,
+        onChanged: (v) => store.showAuto = v,
+      ),
       ListTile(
         title: const Text('Subtitle size'),
         subtitle: Slider(min: 14, max: 30, divisions: 8, value: store.subtitleSize, label: store.subtitleSize.round().toString(), onChanged: (v) => store.subtitleSize = v),
@@ -231,10 +237,10 @@ class ProfilePage extends StatelessWidget {
         onTap: () => showAboutDialog(
           context: context,
           applicationName: 'LinguaScroll',
-          applicationVersion: '1.0.0',
+          applicationVersion: '1.1.0',
           children: const [
             Text('Videos are streamed from YouTube with the official embedded player and belong to their creators. '
-                'Only videos with human-made European Portuguese subtitles are included.\n\n'
+                'Most videos have human-made European Portuguese subtitles; videos marked "Auto subtitles" use YouTube speech recognition and can contain mistakes.\n\n'
                 'Definitions: Wiktionary (CC BY-SA 4.0) via kaikki.org.'),
           ],
         ),

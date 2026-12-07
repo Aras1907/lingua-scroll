@@ -1,6 +1,6 @@
 # Security notes
 
-Review done on 2026-12-07 for v1.0.0. Scope: the Flutter app, Android config and the content tools.
+Review done on 2026-12-07 for v1.0.0, updated for v1.1.0. Scope: the Flutter app, Android config and the content tools.
 
 ## Threat model in one paragraph
 
@@ -16,6 +16,8 @@ settings) stays on the device in SharedPreferences.
 | Secrets | Keystore/passwords committed | Keystore lives in `~/.android-keys/`; `android/key.properties`, `*.jks`, `*.keystore` are git-ignored. No API keys exist. |
 | Network | Cleartext traffic | `android:usesCleartextTraffic="false"`; all URLs are `https`. |
 | WebView | Navigation to arbitrary pages inside the app | `youtube_player_iframe` uses a navigation delegate that blocks navigation; YouTube links open in the external browser. Shorts pages set `PointerEvents.none` and wrap the WebView in `IgnorePointer`. |
+| JS bridge (Shorts) | Page script calling into the app | One channel, `LsGesture`, used to forward swipes and taps on the video. The handler accepts only the strings `up`, `down` and `tap` (next/previous item, play/pause) and ignores anything else, so the worst a frame could do is skip a video. |
+| YouTube captions | YouTube drawing its own auto-translated captions over the video | `unloadModule('captions')` on every play, so only the app's labelled subtitles show. |
 | External links | Opening attacker-controlled URLs | Only fixed hosts (Forvo, Priberam, Infopédia, Reverso, Conjuga-me, Google Images) are built in `word_sheet.dart`; the word is `Uri.encodeComponent`-ed. |
 | Online dictionary | HTML/script injection from Wiktionary responses | Tags are stripped and the result is rendered as plain `Text` (no HTML widget). 6 s connect / 8 s read timeouts. |
 | Export | CSV formula injection (`=HYPERLINK(...)` in Excel/Sheets) | Cells starting with `= + - @ tab CR` are prefixed with `'` (unit-tested). TSV strips tabs/newlines inside fields. |

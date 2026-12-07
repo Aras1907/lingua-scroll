@@ -1,0 +1,387 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Languages the app can be set up for. Only those with a bundled catalog are enabled.
+const languages = [
+  ('pt-PT', 'Português (Portugal)', 'European Portuguese', '🇵🇹', true),
+  ('es-ES', 'Español (España)', 'Spanish', '🇪🇸', false),
+  ('fr-FR', 'Français', 'French', '🇫🇷', false),
+  ('de-DE', 'Deutsch', 'German', '🇩🇪', false),
+  ('it-IT', 'Italiano', 'Italian', '🇮🇹', false),
+];
+
+class Video {
+  final String id, title, channel, captions, date;
+  final int duration, words, wpm, views;
+  final bool short;
+  final List<String> topics;
+
+  Video.fromJson(Map<String, dynamic> j)
+      : id = j['id'],
+        title = j['title'],
+        channel = j['channel'],
+        captions = j['captions'],
+        date = j['date'] ?? '',
+        duration = j['duration'],
+        words = j['words'],
+        wpm = j['wpm'],
+        views = j['views'] ?? 0,
+        short = j['short'],
+        topics = List<String>.from(j['topics']);
+
+  String get thumb => 'https://i.ytimg.com/vi/$id/${short ? 'oar2' : 'hqdefault'}.jpg';
+  String get thumbFallback => 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
+
+  /// Speech rate as a rough difficulty signal for learners.
+  String get level => wpm < 120 ? 'Easy' : (wpm < 160 ? 'Medium' : 'Fast');
+
+  String get length {
+    final m = duration ~/ 60, s = duration % 60;
+    return m >= 60 ? '${m ~/ 60}:${(m % 60).toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}' : '$m:${s.toString().padLeft(2, '0')}';
+  }
+}
+
+/// A Shorts-feed item: a real short, or a 25-60 s segment of a captioned video (endMs 0 = to the end).
+class Clip {
+  final Video video;
+  final int startMs, endMs;
+  final String hook;
+  const Clip(this.video, this.startMs, this.endMs, this.hook);
+  String get key => '${video.id}@$startMs';
+}
+
+class Cue {
+  final int start, end;
+  final String text;
+  const Cue(this.start, this.end, this.text);
+}
+
+final _token = RegExp(r"[A-Za-zÀ-ÖØ-öø-ÿ]+(?:-[A-Za-zÀ-ÖØ-öø-ÿ]+)*");
+
+/// Splits a subtitle line into tappable words and the text between them.
+List<(String, bool)> tokenize(String line) {
+  final out = <(String, bool)>[];
+  var last = 0;
+  for (final m in _token.allMatches(line)) {
+    if (m.start > last) out.add((line.substring(last, m.start), false));
+    out.add((m.group(0)!, true));
+    last = m.end;
+  }
+  if (last < line.length) out.add((line.substring(last), false));
+  return out;
+}
+
+class Sense {
+  final String pos;
+  final List<String> glosses;
+  final String? lemma;
+  final List<String> tags;
+  final List<String>? example;
+  Sense(this.pos, this.glosses, this.lemma, this.tags, this.example);
+}
+
+class Entry {
+  final String word;
+  final String? ipa;
+  final List<Sense> senses;
+  final bool online;
+  Entry(this.word, this.ipa, this.senses, {this.online = false});
+
+  String? get lemma => senses.map((s) => s.lemma).firstWhere((l) => l != null, orElse: () => null);
+  bool get isVerb => senses.any((s) => s.pos == 'verb');
+  String get shortMeaning => senses.isEmpty ? '' : senses.first.glosses.first;
+}
+
+class Dictionary {
+  final Map<String, dynamic> _data;
+  Dictionary(this._data);
+
+  Entry? lookup(String raw) {
+    final w = raw.toLowerCase();
+    final d = _data[w];
+    if (d == null) return null;
+    return Entry(
+      w,
+      d['i'],
+      [
+        for (final e in d['e'] as List)
+          Sense(e['p'], List<String>.from(e['g']), e['l'], List<String>.from(e['t'] ?? const []),
+              e['x'] == null ? null : List<String>.from(e['x'])),
+      ],
+    );
+  }
+
+  /// Wiktionary REST fallback for words not in the bundled dictionary (names, rare words).
+  static Future<Entry?> lookupOnline(String word) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
+    try {
+      final uri = Uri.https('en.wiktionary.org', '/api/rest_v1/page/definition/${Uri.encodeComponent(word.toLowerCase())}');
+      final res = await (await client.getUrl(uri)).close().timeout(const Duration(seconds: 8));
+      if (res.statusCode != 200) return null;
+      final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+      final pt = body['pt'] as List?;
+      if (pt == null || pt.isEmpty) return null;
+      String strip(String s) => s.replaceAll(RegExp(r'<[^>]*>'), '').replaceAll('&nbsp;', ' ').trim();
+      return Entry(word, null, [
+        for (final p in pt.take(4))
+          Sense(
+            (p['partOfSpeech'] ?? '').toString().toLowerCase(),
+            [for (final d in (p['definitions'] as List).take(4)) strip(d['definition'] ?? '')]..removeWhere((g) => g.isEmpty),
+            null,
+            const [],
+            null,
+          ),
+      ]..removeWhere((s) => s.glosses.isEmpty), online: true);
+    } catch (_) {
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+}
+
+class SavedWord {
+  final String word;
+  String meaning, context, note;
+  final String? lemma, ipa, videoId;
+  final int atMs;
+  final DateTime added;
+  // SM-2 style spaced repetition state
+  DateTime due;
+  double ease;
+  int interval, reps;
+
+  SavedWord({
+    required this.word,
+    required this.meaning,
+    required this.context,
+    this.note = '',
+    this.lemma,
+    this.ipa,
+    this.videoId,
+    this.atMs = 0,
+    DateTime? added,
+    DateTime? due,
+    this.ease = 2.5,
+    this.interval = 0,
+    this.reps = 0,
+  })  : added = added ?? DateTime.now(),
+        due = due ?? DateTime.now();
+
+  Map<String, dynamic> toJson() => {
+        'word': word, 'meaning': meaning, 'context': context, 'note': note, 'lemma': lemma, 'ipa': ipa,
+        'videoId': videoId, 'atMs': atMs, 'added': added.toIso8601String(), 'due': due.toIso8601String(),
+        'ease': ease, 'interval': interval, 'reps': reps,
+      };
+
+  factory SavedWord.fromJson(Map<String, dynamic> j) => SavedWord(
+        word: j['word'], meaning: j['meaning'] ?? '', context: j['context'] ?? '', note: j['note'] ?? '',
+        lemma: j['lemma'], ipa: j['ipa'], videoId: j['videoId'], atMs: j['atMs'] ?? 0,
+        added: DateTime.tryParse(j['added'] ?? ''), due: DateTime.tryParse(j['due'] ?? ''),
+        ease: (j['ease'] ?? 2.5).toDouble(), interval: j['interval'] ?? 0, reps: j['reps'] ?? 0,
+      );
+
+  /// grade: 0 = again, 1 = hard, 2 = good, 3 = easy
+  void review(int grade, [DateTime? now]) {
+    now ??= DateTime.now();
+    if (grade == 0) {
+      reps = 0;
+      interval = 0;
+      ease = (ease - 0.2).clamp(1.3, 3.0);
+      due = now.add(const Duration(minutes: 1));
+      return;
+    }
+    reps++;
+    ease = (ease + [0, -0.15, 0, 0.15][grade]).clamp(1.3, 3.0);
+    interval = reps == 1 ? (grade == 3 ? 3 : 1) : (reps == 2 ? 3 : (interval * ease * (grade == 1 ? 0.6 : 1)).round());
+    due = now.add(Duration(days: interval.clamp(1, 3650)));
+  }
+}
+
+/// All persistent user state. One ChangeNotifier keeps the UI in sync without extra packages.
+class Store extends ChangeNotifier {
+  final SharedPreferences _p;
+  final List<Video> videos;
+  final Dictionary dict;
+  final Map<String, List<Cue>> _subs = {};
+
+  final List<Clip> clips;
+
+  Store._(this._p, this.videos, this.dict, this.clips) {
+    words = [
+      for (final s in _p.getStringList('words') ?? const []) SavedWord.fromJson(jsonDecode(s)),
+    ];
+  }
+
+  static Future<Store> load() async {
+    final catalog = jsonDecode(await rootBundle.loadString('assets/catalog.json'));
+    final dict = await compute(jsonDecode, await rootBundle.loadString('assets/dict.json'));
+    final videos = [for (final v in catalog['videos']) Video.fromJson(v)];
+    final byId = {for (final v in videos) v.id: v};
+    return Store._(
+      await SharedPreferences.getInstance(),
+      videos,
+      Dictionary(dict as Map<String, dynamic>),
+      [
+        for (final v in videos.where((v) => v.short)) Clip(v, 0, 0, v.title),
+        for (final c in catalog['clips'] ?? const [])
+          if (byId[c['v']] case final v?) Clip(v, c['s'], c['e'], c['hook']),
+      ],
+    );
+  }
+
+  late List<SavedWord> words;
+
+  String? get language => _p.getString('language');
+  set language(String? v) => _set(() => v == null ? _p.remove('language') : _p.setString('language', v));
+
+  List<String> get interests => _p.getStringList('interests') ?? const [];
+  set interests(List<String> v) => _set(() => _p.setStringList('interests', v));
+
+  bool get recommend => _p.getBool('recommend') ?? true;
+  set recommend(bool v) => _set(() => _p.setBool('recommend', v));
+
+  double get subtitleSize => _p.getDouble('subtitleSize') ?? 20;
+  set subtitleSize(double v) => _set(() => _p.setDouble('subtitleSize', v));
+
+  bool get onboarded => _p.getBool('onboarded') ?? false;
+  set onboarded(bool v) => _set(() => _p.setBool('onboarded', v));
+
+  /// Most recent first.
+  List<String> get history => _p.getStringList('history') ?? const [];
+  void watched(String id) => _set(() => _p.setStringList('history', [id, ...history.where((h) => h != id)].take(300).toList()));
+  void clearHistory() => _set(() => _p.remove('history'));
+
+  void _set(void Function() f) {
+    f();
+    notifyListeners();
+  }
+
+  List<String> get topics => ({for (final v in videos) ...v.topics}.toList()..sort());
+  Video? byId(String id) => videos.where((v) => v.id == id).firstOrNull;
+
+  Future<List<Cue>> subtitles(String id) async {
+    if (_subs[id] case final c?) return c;
+    final raw = jsonDecode(await rootBundle.loadString('assets/subs/$id.json')) as List;
+    return _subs[id] = [for (final c in raw) Cue(c[0], c[1], c[2])];
+  }
+
+  // ---- saved words ----
+  SavedWord? saved(String w) => words.where((s) => s.word == w.toLowerCase()).firstOrNull;
+  bool isSaved(String w) => saved(w) != null;
+
+  void save(SavedWord w) {
+    words = [w, ...words.where((s) => s.word != w.word)];
+    _persistWords();
+  }
+
+  void unsave(String w) {
+    words = words.where((s) => s.word != w.toLowerCase()).toList();
+    _persistWords();
+  }
+
+  void persistWords() => _persistWords();
+  void _persistWords() => _set(() => _p.setStringList('words', [for (final w in words) jsonEncode(w.toJson())]));
+
+  List<SavedWord> get due => words.where((w) => !w.due.isAfter(DateTime.now())).toList();
+
+  // ---- recommendations ----
+  /// Score = declared interests + topics/channels of recently watched videos. Unwatched first.
+  List<Video> recommended({bool shorts = false}) {
+    final score = _scorer();
+    return videos.where((v) => v.short == shorts).toList()..sort((a, b) => score(b).compareTo(score(a)));
+  }
+
+  /// Shorts feed: clips ranked by their video's score, never two clips of one video in a row.
+  List<Clip> shortsFeed() {
+    final watchedClips = (_p.getStringList('clipsSeen') ?? const []).toSet();
+    final score = recommend ? _scorer() : (Video _) => 0.0;
+    final rnd = Random();
+    final ranked = [...clips]
+      ..shuffle(rnd)
+      ..sort((a, b) => (score(b.video) - (watchedClips.contains(b.key) ? 50 : 0)).compareTo(score(a.video) - (watchedClips.contains(a.key) ? 50 : 0)));
+    final out = <Clip>[];
+    while (ranked.isNotEmpty) {
+      final i = ranked.indexWhere((c) => out.isEmpty || c.video.id != out.last.video.id);
+      out.add(ranked.removeAt(i < 0 ? 0 : i));
+    }
+    return out;
+  }
+
+  void clipSeen(Clip c) => _p.setStringList('clipsSeen', [c.key, ...(_p.getStringList('clipsSeen') ?? const []).where((k) => k != c.key)].take(2000).toList());
+
+  double Function(Video) _scorer() {
+    final hist = history.take(40).map(byId).whereType<Video>().toList();
+    final topicW = <String, double>{for (final t in interests) t: 3};
+    final chanW = <String, double>{};
+    for (final (i, v) in hist.indexed) {
+      final w = 1 / (1 + i * 0.15); // recent views count more
+      for (final t in v.topics) {
+        topicW[t] = (topicW[t] ?? 0) + w;
+      }
+      chanW[v.channel] = (chanW[v.channel] ?? 0) + w * 0.5;
+    }
+    final seen = history.toSet();
+    return (Video v) => v.topics.fold(0.0, (a, t) => a + (topicW[t] ?? 0)) + (chanW[v.channel] ?? 0) - (seen.contains(v.id) ? 100 : 0);
+  }
+
+  List<Video> related(Video v) {
+    double score(Video o) =>
+        o.topics.where(v.topics.contains).length * 2 + (o.channel == v.channel ? 1 : 0) - (history.contains(o.id) ? 1.5 : 0);
+    return videos.where((o) => o.id != v.id && !o.short).toList()..sort((a, b) => score(b).compareTo(score(a)));
+  }
+}
+
+// ---- export ----
+enum ExportFormat {
+  anki('Anki (TSV)', 'tsv'),
+  csv('CSV (Excel / Sheets)', 'csv'),
+  json('JSON (backup)', 'json'),
+  markdown('Markdown', 'md'),
+  text('Plain text', 'txt');
+
+  final String label, ext;
+  const ExportFormat(this.label, this.ext);
+}
+
+String exportWords(List<SavedWord> words, ExportFormat f) {
+  // leading = + - @ would run as a formula in Excel/Sheets (CSV injection)
+  String csv(String s) => '"${RegExp(r'^[=+\-@\t\r]').hasMatch(s) ? "'" : ''}${s.replaceAll('"', '""')}"';
+  String tsv(String s) => s.replaceAll(RegExp(r'[\t\r\n]+'), ' ');
+  switch (f) {
+    case ExportFormat.anki:
+      // Anki: File > Import, separator Tab, field 1 = front, field 2 = back, field 3 = tags
+      return [
+        '#separator:tab',
+        '#html:false',
+        '#tags column:3',
+        for (final w in words)
+          [tsv(w.word), tsv('${w.meaning}${w.ipa != null ? ' [${w.ipa}]' : ''} — "${w.context}"${w.note.isNotEmpty ? ' (${w.note})' : ''}'), 'pt-PT lingua_scroll'].join('\t'),
+      ].join('\n');
+    case ExportFormat.csv:
+      return [
+        'word,lemma,ipa,meaning,context,note,video,added',
+        for (final w in words)
+          [w.word, w.lemma ?? '', w.ipa ?? '', w.meaning, w.context, w.note, w.videoId == null ? '' : 'https://youtu.be/${w.videoId}?t=${w.atMs ~/ 1000}', w.added.toIso8601String()]
+              .map(csv)
+              .join(','),
+      ].join('\n');
+    case ExportFormat.json:
+      return const JsonEncoder.withIndent('  ').convert([for (final w in words) w.toJson()]);
+    case ExportFormat.markdown:
+      return [
+        '# My Portuguese words',
+        '',
+        '| Word | Meaning | Context |',
+        '|---|---|---|',
+        for (final w in words) '| **${w.word}** ${w.ipa ?? ''} | ${w.meaning.replaceAll('|', '/')} | ${w.context.replaceAll('|', '/')} |',
+      ].join('\n');
+    case ExportFormat.text:
+      return [for (final w in words) '${w.word} — ${w.meaning}\n   "${w.context}"'].join('\n\n');
+  }
+}

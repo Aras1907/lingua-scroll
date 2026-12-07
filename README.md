@@ -10,7 +10,7 @@ listed as "coming soon".
 
 ## Install on your phone
 
-1. Open the [latest release](../../releases/latest) on your phone and download `LinguaScroll-vX.Y.Z.apk`.
+1. Open the [latest release](../../releases/latest) on your phone and download `LinguaScroll-vX.Y.Z-arm64.apk` (use the `arm32` file only on very old phones).
 2. Open the file. Android will ask you to allow installs from your browser/file manager: allow it.
 3. Open **LinguaScroll**, pick *Português (Portugal)*, pick a few interests, and start scrolling.
 

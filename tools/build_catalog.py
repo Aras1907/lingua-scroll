@@ -42,6 +42,8 @@ BRAZIL = re.compile(r"\b(brasil|brazil|brasileir[oa]s?|brazilian)\b", re.I)
 
 # keyword -> topic. First matches win; every video gets at least one topic.
 TOPICS = [
+    ("Comedy", r"\b(humor|comédia|comedia|comedy|stand-?up|piadas?|sketch|sketches|engraçad[oa]s?|partidas?|apanhados)\b"),
+    ("Football", r"\b(futebol|football|benfica|sporting|fc porto|golos?|liga portugal|ronaldo|seleção|selecao|champions)\b"),
     ("Grammar", r"verb|grammar|gramática|conjuga|preposi|pronome|subjun|pretérito|tense|plural|artigo|ser vs|ser e estar|saber vs|por vs"),
     ("Pronunciation", r"pronunc|sound|som |sotaque|accent|letter|letra|\bR\b"),
     ("Vocabulary", r"vocab|words?|palavras?|expressões|expressions|phrases?|slang|calão|idiom|swear|insult"),

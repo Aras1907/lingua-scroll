@@ -75,6 +75,7 @@ tools/
                        scores Portugal over Brazil ("estou a fazer" vs "estou fazendo", fixe/né...) → creators.txt
   tv_queries.txt       searches for official pt-PT TV/kids (dubbed cartoons)/streamer channels → tv.txt (reviewed by hand)
   tv.txt               those channels: allowed like creators, topic "TV & Cartoons"
+  fetch_creators.sh    more videos (1–20 min) + Shorts per verified creator, pt-orig captions: < tools/creators.txt
   creators.txt         verified creators (channel ids); build_catalog allows them with auto subtitles, topic "Creators"
   transcribe.sh        whisper.cpp large-v3 (+VAD, DTW word times) → <raw>/<id>.whisper.json; YouTube or TikTok URLs
   build_catalog.py     raw → catalog.json + subs/ + clips; filters non-PT TEDx, Brazil-titled, non-embeddable

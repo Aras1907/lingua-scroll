@@ -17,7 +17,7 @@ KEEP_TAGS = {"Portugal", "Brazil", "informal", "slang", "formal", "colloquial", 
 def corpus_words():
     words = set()
     for p in glob.glob(os.path.join(OUT, "subs", "*.json")):
-        for _, _, text in json.load(open(p, encoding="utf-8")):
+        for _, _, text, *_ in json.load(open(p, encoding="utf-8")):  # 4th element = word offsets
             for w in TOKEN.findall(text):
                 words.add(w.lower())
                 words.update(w.lower().split("-"))  # clitics: dá-me -> dá, me

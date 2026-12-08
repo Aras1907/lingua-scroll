@@ -1,0 +1,33 @@
+# Searches for tools/discover_creators.py (QUERIES=tools/tv_queries.txt): official European Portuguese TV,
+# kids channels with pt-PT dubbing, and Portuguese streamers. Review tools/tv.txt by hand: keep official
+# channels only (no re-uploads of shows the channel doesn't own).
+desenhos animados português de portugal episódio completo
+desenhos animados dobrados pt-pt
+canal oficial português portugal episódios para crianças
+Canal Panda
+RTP Zig Zag
+RTP Arquivos
+RTP Play episódio
+SIC episódio completo
+TVI episódio completo
+novela portuguesa episódio
+série portuguesa episódio completo
+sitcom portuguesa
+filme português completo
+curta-metragem portuguesa
+Ruca português
+Peppa Pig português portugal
+Masha e o Urso português de portugal
+Bluey português portugal
+Patrulha Pata português portugal
+Noddy português portugal
+Os Batanetes
+Heidi português portugal
+Rua Sésamo portugal
+Vila Moleza português
+histórias infantis contadas português de portugal
+streamer português melhores momentos
+twitch tuga clips
+live tuga highlights
+stream tuga momentos engraçados
+gameplay português de portugal

@@ -1,5 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- only to record the user's own pronunciation of a saved word; asked for when they tap Record -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <!-- live transcript of a stream without captions: the app captures its own media audio (user approves each time) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <application
         android:label="LinguaScroll"
         android:usesCleartextTraffic="false"
@@ -27,6 +32,10 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <service
+            android:name=".LiveAsrService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection"/>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
@@ -47,6 +56,10 @@
         <intent>
             <action android:name="android.intent.action.VIEW"/>
             <data android:scheme="https"/>
+        </intent>
+        <!-- live transcript: the system speech recognizer -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
         <!-- flutter_tts: find the system text-to-speech engine -->
         <intent>

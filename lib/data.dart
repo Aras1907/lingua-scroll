@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'online.dart';
+
 /// Languages the app can be set up for. Only those with a bundled catalog are enabled.
 const languages = [
   ('pt-PT', 'Português (Portugal)', 'European Portuguese', '🇵🇹', true),
@@ -17,6 +19,8 @@ const languages = [
 
 class Video {
   final String id, title, channel, captions, date;
+  final String? src, user; // src 'tiktok' (user = @handle); null = YouTube
+  final String? cid, thumbUrl; // YouTube channel id; thumbUrl only for online videos
   final int duration, words, wpm, views;
   final bool short;
   final List<String> topics;
@@ -32,21 +36,52 @@ class Video {
         wpm = j['wpm'],
         views = j['views'] ?? 0,
         short = j['short'],
-        topics = List<String>.from(j['topics']);
+        topics = List<String>.from(j['topics']),
+        src = j['src'],
+        user = j['user'],
+        cid = j['cid'],
+        thumbUrl = null;
 
-  /// Subtitles from YouTube speech recognition rather than written by a person.
-  bool get auto => captions == 'auto';
+  /// A video fetched at runtime from a creator the user follows (not in the bundled catalog).
+  /// Subtitles come from YouTube's caption tracks when it has any (see Online.captions); TikToks have none.
+  Video.online({required this.id, required this.title, required this.channel, this.cid, this.user, this.thumbUrl, this.duration = 0, this.short = false, bool tiktok = false})
+      : captions = 'online',
+        date = '',
+        words = 0,
+        wpm = 0,
+        views = 0,
+        topics = const ['Subscriptions'],
+        src = tiktok ? 'tiktok' : null;
+
+  /// Creator key: YouTube channel id, or the TikTok handle (`tt:handle`). Old catalogs without cid fall back to the name.
+  String get creatorId => tiktok ? 'tt:$user' : (cid ?? 'name:$channel');
+  bool get online => captions == 'online';
+
+  /// Subtitles from speech recognition (Whisper or YouTube's) rather than written by a person.
+  bool get auto => captions == 'auto' || online;
+  bool get tiktok => src == 'tiktok';
 
   String get thumb => 'https://i.ytimg.com/vi/$id/${short ? 'oar2' : 'hqdefault'}.jpg';
   String get thumbFallback => 'https://i.ytimg.com/vi/$id/hqdefault.jpg';
 
   /// Speech rate as a rough difficulty signal for learners.
-  String get level => wpm < 120 ? 'Easy' : (wpm < 160 ? 'Medium' : 'Fast');
+  String get level => wpm == 0 ? 'Online' : wpm < 120 ? 'Easy' : (wpm < 160 ? 'Medium' : 'Fast');
 
   String get length {
     final m = duration ~/ 60, s = duration % 60;
     return m >= 60 ? '${m ~/ 60}:${(m % 60).toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}' : '$m:${s.toString().padLeft(2, '0')}';
   }
+}
+
+/// A creator the user can follow: a YouTube channel (id = channel id) or a TikTok account (id = `tt:handle`).
+class Creator {
+  final String id, name;
+  final String? logo;
+  const Creator(this.id, this.name, [this.logo]);
+  bool get tiktok => id.startsWith('tt:');
+  String get handle => id.substring(3);
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'logo': logo};
+  factory Creator.fromJson(Map<String, dynamic> j) => Creator(j['id'], j['name'], j['logo']);
 }
 
 /// A Shorts-feed item: a real short, or a 25-60 s segment of a captioned video (endMs 0 = to the end).
@@ -61,7 +96,34 @@ class Clip {
 class Cue {
   final int start, end;
   final String text;
-  const Cue(this.start, this.end, this.text);
+  final List<int>? _offsets; // each word's start, ms after [start], from the catalog
+  Cue(this.start, this.end, this.text, [this._offsets]);
+
+  /// Absolute start of each tappable word (same order as the words of [tokenize]).
+  /// Lines without measured timing are spread over the line by word length.
+  late final List<int> wordStarts = () {
+    final words = [for (final (t, w) in tokenize(text)) if (w) t];
+    if (_offsets case final o? when o.length == words.length) return [for (final x in o) start + x];
+    final total = words.fold(0, (n, w) => n + w.length + 1);
+    final out = <int>[];
+    var acc = 0;
+    for (final w in words) {
+      out.add(start + ((end - start) * acc / max(total, 1)).round());
+      acc += w.length + 1;
+    }
+    return out;
+  }();
+
+  /// Index (among the words) of the word being spoken at [ms], or -1 outside the line.
+  int wordAt(int ms) {
+    if (ms < start || ms >= end) return -1;
+    var i = -1;
+    for (final s in wordStarts) {
+      if (s > ms) break;
+      i++;
+    }
+    return i;
+  }
 }
 
 final _token = RegExp(r"[A-Za-zÀ-ÖØ-öø-ÿ]+(?:-[A-Za-zÀ-ÖØ-öø-ÿ]+)*");
@@ -154,6 +216,11 @@ class SavedWord {
   final String? lemma, ipa, videoId;
   final int atMs;
   final DateTime added;
+  // Pronunciation: the word's own section of the clip (ms in the video). clip0 = as detected, clip = after the
+  // user's adjustment. voice = path of the user's own recording, which replaces the clip when set.
+  final (int, int)? clip0;
+  (int, int)? clip;
+  String? voice;
   // SM-2 style spaced repetition state
   DateTime due;
   double ease;
@@ -168,6 +235,9 @@ class SavedWord {
     this.ipa,
     this.videoId,
     this.atMs = 0,
+    this.clip0,
+    this.clip,
+    this.voice,
     DateTime? added,
     DateTime? due,
     this.ease = 2.5,
@@ -180,13 +250,19 @@ class SavedWord {
         'word': word, 'meaning': meaning, 'context': context, 'note': note, 'lemma': lemma, 'ipa': ipa,
         'videoId': videoId, 'atMs': atMs, 'added': added.toIso8601String(), 'due': due.toIso8601String(),
         'ease': ease, 'interval': interval, 'reps': reps,
+        if (clip0 case (final a, final b)) 'clip0': [a, b],
+        if (clip case (final a, final b)) 'clip': [a, b],
+        'voice': voice,
       };
+
+  static (int, int)? _range(Object? v) => v is List && v.length == 2 && v[0] is int && v[1] is int ? (v[0] as int, v[1] as int) : null;
 
   factory SavedWord.fromJson(Map<String, dynamic> j) => SavedWord(
         word: j['word'], meaning: j['meaning'] ?? '', context: j['context'] ?? '', note: j['note'] ?? '',
         lemma: j['lemma'], ipa: j['ipa'], videoId: j['videoId'], atMs: j['atMs'] ?? 0,
         added: DateTime.tryParse(j['added'] ?? ''), due: DateTime.tryParse(j['due'] ?? ''),
         ease: (j['ease'] ?? 2.5).toDouble(), interval: j['interval'] ?? 0, reps: j['reps'] ?? 0,
+        clip0: _range(j['clip0']), clip: _range(j['clip']), voice: j['voice'],
       );
 
   /// grade: 0 = again, 1 = hard, 2 = good, 3 = easy
@@ -250,6 +326,10 @@ class Store extends ChangeNotifier {
   List<String> get interests => _p.getStringList('interests') ?? const [];
   set interests(List<String> v) => _set(() => _p.setStringList('interests', v));
 
+  /// Interests in the user's own words ("futebol, cozinha, gaming"), matched against titles, channels and topics.
+  String get interestText => _p.getString('interestText') ?? '';
+  set interestText(String v) => _set(() => _p.setString('interestText', v.trim()));
+
   bool get recommend => _p.getBool('recommend') ?? true;
   set recommend(bool v) => _set(() => _p.setBool('recommend', v));
 
@@ -259,6 +339,10 @@ class Store extends ChangeNotifier {
   /// Also show videos whose subtitles come from YouTube's speech recognition (may contain mistakes).
   bool get showAuto => _p.getBool('showAuto') ?? true;
   set showAuto(bool v) => _set(() => _p.setBool('showAuto', v));
+
+  /// Highlight each word as it is spoken.
+  bool get karaoke => _p.getBool('karaoke') ?? true;
+  set karaoke(bool v) => _set(() => _p.setBool('karaoke', v));
 
   bool get onboarded => _p.getBool('onboarded') ?? false;
   set onboarded(bool v) => _set(() => _p.setBool('onboarded', v));
@@ -274,12 +358,34 @@ class Store extends ChangeNotifier {
   }
 
   List<String> get topics => ({for (final v in videos) ...v.topics}.toList()..sort());
-  Video? byId(String id) => _videos.where((v) => v.id == id).firstOrNull;
+  Video? byId(String id) => _videos.where((v) => v.id == id).firstOrNull ?? online[id];
+
+  // ---- creators & subscriptions ----
+  /// Videos fetched from followed creators this session, by id (so history/words can find them).
+  final Map<String, Video> online = {};
+
+  /// Every creator in the bundled catalog, most videos first.
+  late final List<Creator> catalogCreators = () {
+    final n = <String, int>{}, names = <String, String>{};
+    for (final v in _videos) {
+      n[v.creatorId] = (n[v.creatorId] ?? 0) + 1;
+      names[v.creatorId] = v.tiktok ? '@${v.user}' : v.channel;
+    }
+    return [for (final id in n.keys.toList()..sort((a, b) => n[b]!.compareTo(n[a]!))) Creator(id, names[id]!)];
+  }();
+
+  List<Creator> get subscriptions => [for (final s in _p.getStringList('subs') ?? const []) Creator.fromJson(jsonDecode(s))];
+  bool isSubscribed(String creatorId) => subscriptions.any((c) => c.id == creatorId);
+  void subscribe(Creator c) => _setSubs([c, ...subscriptions.where((s) => s.id != c.id)]);
+  void unsubscribe(String creatorId) => _setSubs(subscriptions.where((s) => s.id != creatorId).toList());
+  void _setSubs(List<Creator> l) => _set(() => _p.setStringList('subs', [for (final c in l) jsonEncode(c.toJson())]));
+  Creator creatorOf(Video v) => Creator(v.creatorId, v.tiktok ? '@${v.user}' : v.channel);
 
   Future<List<Cue>> subtitles(String id) async {
     if (_subs[id] case final c?) return c;
+    if (online[id] case final v?) return _subs[id] = v.tiktok ? const [] : await Online.captions(id);
     final raw = jsonDecode(await rootBundle.loadString('assets/subs/$id.json')) as List;
-    return _subs[id] = [for (final c in raw) Cue(c[0], c[1], c[2])];
+    return _subs[id] = [for (final c in raw) Cue(c[0], c[1], c[2], c.length > 3 ? List<int>.from(c[3]) : null)];
   }
 
   // ---- saved words ----
@@ -291,7 +397,9 @@ class Store extends ChangeNotifier {
     _persistWords();
   }
 
-  void unsave(String w) {
+  /// [keepVoice]: the caller deletes the recording itself later (e.g. after an undo window).
+  void unsave(String w, {bool keepVoice = false}) {
+    if (saved(w)?.voice case final v? when !keepVoice) File(v).delete().ignore(); // the recording goes with the word
     words = words.where((s) => s.word != w.toLowerCase()).toList();
     _persistWords();
   }
@@ -305,7 +413,7 @@ class Store extends ChangeNotifier {
   /// Score = declared interests + topics/channels of recently watched videos. Unwatched first.
   List<Video> recommended({bool shorts = false}) {
     final score = _scorer();
-    return videos.where((v) => v.short == shorts).toList()..sort((a, b) => score(b).compareTo(score(a)));
+    return diversify(videos.where((v) => v.short == shorts).toList()..sort((a, b) => score(b).compareTo(score(a))));
   }
 
   /// Shorts feed: clips ranked by their video's score, never two clips of one video in a row.
@@ -349,7 +457,14 @@ class Store extends ChangeNotifier {
       chanW[v.channel] = (chanW[v.channel] ?? 0) + w * 0.5;
     }
     final seen = history.toSet();
-    return (Video v) => v.topics.fold(0.0, (a, t) => a + (topicW[t] ?? 0)) + (chanW[v.channel] ?? 0) - (seen.contains(v.id) ? 100 : 0);
+    final subs = {for (final c in subscriptions) c.id};
+    final words = interestWords(interestText);
+    return (Video v) =>
+        v.topics.fold(0.0, (a, t) => a + (topicW[t] ?? 0)) +
+        (chanW[v.channel] ?? 0) +
+        (subs.contains(v.creatorId) ? 3 : 0) +
+        (interestText.isEmpty ? 0 : (words.hasMatch(fold('${v.title} ${v.channel} ${v.topics.join(' ')}')) ? 4 : 0)) -
+        (seen.contains(v.id) ? 100 : 0);
   }
 
   List<Video> related(Video v) {
@@ -357,6 +472,48 @@ class Store extends ChangeNotifier {
         o.topics.where(v.topics.contains).length * 2 + (o.channel == v.channel ? 1 : 0) - (history.contains(o.id) ? 1.5 : 0);
     return videos.where((o) => o.id != v.id && !o.short).toList()..sort((a, b) => score(b).compareTo(score(a)));
   }
+}
+
+/// Reorders a ranked list so one channel never fills the screen: each pick skips channels used in the last
+/// [gap] picks while another candidate is close by (keeps the ranking otherwise).
+List<Video> diversify(List<Video> ranked, {int gap = 6}) {
+  final rest = [...ranked], out = <Video>[];
+  while (rest.isNotEmpty) {
+    final recent = {for (final v in out.skip(out.length > gap ? out.length - gap : 0)) v.channel};
+    final i = rest.take(40).toList().indexWhere((v) => !recent.contains(v.channel));
+    out.add(rest.removeAt(i < 0 ? 0 : i));
+  }
+  return out;
+}
+
+String fold(String s) => s
+    .toLowerCase()
+    .replaceAll(RegExp('[áàâã]'), 'a')
+    .replaceAll(RegExp('[éê]'), 'e')
+    .replaceAll('í', 'i')
+    .replaceAll(RegExp('[óôõ]'), 'o')
+    .replaceAll('ú', 'u')
+    .replaceAll('ç', 'c');
+
+/// English interest words → the Portuguese a video title would use.
+const _synonyms = {
+  'football': 'futebol', 'soccer': 'futebol', 'cooking': 'cozinha|receita', 'food': 'comida|receita|cozinha', 'travel': 'viagem|viajar',
+  'music': 'musica|cancao', 'gaming': 'gaming|jogo|gameplay|minecraft|fortnite|gta', 'games': 'jogo|gaming', 'comedy': 'humor|comedia|piada',
+  'funny': 'humor|engracad', 'history': 'historia', 'news': 'noticias', 'politics': 'politica', 'science': 'ciencia', 'tech': 'tecnologia',
+  'technology': 'tecnologia', 'cars': 'carro', 'fashion': 'moda', 'makeup': 'maquilhagem', 'beauty': 'beleza|maquilhagem', 'fitness': 'treino|ginasio',
+  'sport': 'desporto', 'sports': 'desporto', 'kids': 'criancas|desenhos|infantil', 'cartoons': 'desenhos|animacao', 'money': 'dinheiro|financas|investir',
+  'business': 'negocio|empresa', 'books': 'livro', 'movies': 'filme|cinema', 'series': 'serie', 'nature': 'natureza', 'animals': 'animais|animal',
+  'religion': 'fe|igreja|deus', 'health': 'saude', 'psychology': 'psicologia', 'love': 'amor', 'family': 'familia', 'house': 'casa', 'home': 'casa',
+  'streamer': 'stream|live|twitch', 'streaming': 'stream|live|twitch', 'podcast': 'podcast|conversa|entrevista', 'vlog': 'vlog|dia',
+};
+
+/// One regex for the user's free-text interests; never matches when empty.
+RegExp interestWords(String text) {
+  final parts = <String>{
+    for (final w in fold(text).split(RegExp(r'[^a-z0-9]+')))
+      if (w.length >= 3) ...[RegExp.escape(w), ?_synonyms[w]],
+  };
+  return parts.isEmpty ? RegExp(r'(?!)') : RegExp(parts.join('|'));
 }
 
 // ---- export ----

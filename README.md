@@ -3,7 +3,7 @@
 # LinguaScroll: doomscroll your way to European Portuguese
 
 An Android app that works like YouTube, except every video and short is in the one language you're
-learning. Subtitles are **human-made** and every word in them is tappable.
+learning. Subtitles are human-made where creators wrote them (Whisper otherwise, clearly labelled), every word is tappable and lights up as it is spoken.
 
 **Language available now:** 🇵🇹 European Portuguese (pt-PT). Spanish, French, German and Italian are
 listed as "coming soon".
@@ -22,29 +22,49 @@ for video.
 | | |
 |---|---|
 | **Home** | YouTube-style feed with category chips (For you, All, Easy, Grammar, History, Talks, …), search, and a Shorts shelf. |
-| **Shorts** | Full-screen vertical swipe feed of 25–60 s clips that start and end on full sentences. Auto-advances. Tap to pause. |
+| **Shorts** | Full-screen vertical swipe feed: real YouTube Shorts, TikToks and 25–60 s clips of longer videos that start and end on full sentences. Auto-advances. Tap to pause. Words light up as they're spoken. |
 | **Watch** | Player + big live subtitle panel with *previous / replay / next line* and *0.5–1.25× speed*, a tappable transcript that follows the video, and **Up next** recommendations. Subtitles also show in fullscreen. |
 | **Tap any word** | Video pauses, a sheet shows Portugal IPA, part of speech, definitions, the base word (*falou → falar*), usage tags (*Brazil only*, *informal*), an example, and the sentence it came from. Speaker button for text-to-speech. |
 | **Ways to learn it** | Polyglot methods in one place: sentence mining + spaced repetition, shadowing (replay the line), native pronunciations (Forvo), Portuguese-Portuguese dictionaries (Priberam, Infopédia), many example sentences (Reverso), conjugation tables (Conjuga-me), images, and your own mnemonic note. |
 | **Words** | Saved words with their context sentence and a link back to the exact moment in the video. Spaced-repetition flashcards (word in its sentence → meaning; Again / Hard / Good / Easy). Swipe to delete with undo. |
+| **Pronunciation** | Every saved word keeps its own few hundred milliseconds of the video: play just that word, with the speaker on screen. Wrong cut? Move its start/end. Or record your own voice (or anyone's) to use instead; *Reset* goes back to the clip after warning that the recording will be deleted. |
 | **Export** | Anki (TSV, ready to import), CSV (Excel/Sheets), JSON (backup), Markdown, plain text. Share to any app or copy to the clipboard. |
+| **Subscriptions** | Follow creators: search YouTube channels by name, add TikTok accounts by @handle or profile link, or pick from the Portuguese creators already in the app (also in *You → Creators you follow*). Their videos already in the app come first, then their latest uploads, fetched live. Live YouTube videos use YouTube's own caption track (still tappable and word-synced, labelled because it may be automatic or Brazilian); live TikToks play without subtitles. Followed creators are boosted in *For you*. |
+| **Live TV** | Home → TV icon: Portuguese channels streaming on YouTube right now (Euronews em Português, Santuário de Fátima, Novo Tempo, CNN Portugal / RTP / CMTV / Porto Canal / Canal 11 / Rádio Comercial when they're live). A live transcript scrolls under the stream with tappable words. It uses YouTube's live captions when the stream has them. Otherwise, on Android 13+, *Transcribe on this phone* runs Android's own speech recognition on the stream's sound (you approve the screen-capture prompt; only the audio is used, never the microphone). This needs Portuguese (Portugal) speech recognition on the phone, or Google's free online recognizer. |
+| **Varied feed** | No creator appears twice within six videos. Besides interest chips you can describe what you like in your own words (*futebol, cooking, gaming*); English words are matched to Portuguese titles. |
+| **Light / dark** | Follows the phone's system setting. |
 | **Recommendations** | Optional. Ranks the feed and Shorts by your chosen interests plus what you watch (recent views count more). Everything is computed on the phone. |
 
 ## Subtitles: human first, automatic clearly labelled
 
 - **Human subtitles** (most of the catalog): written by the video's creator. Any errors left are the
   creator's own small timing or editing choices, not misheard words.
-- **Auto subtitles**: detected automatically by YouTube's speech recognition. They bring in many more
-  videos and real vertical Shorts from European Portuguese teachers (Practice Portuguese, Portuguese Lab).
-  Speech recognition is never 100% accurate, especially with European Portuguese's reduced vowels, so
-  these are marked *Auto subtitles: may contain mistakes*. Turn them off in **You → Include
-  auto-subtitled videos**.
+- **Auto subtitles**: transcribed by **Whisper large-v3** (OpenAI's open-source speech model, run
+  locally with whisper.cpp, free) with voice-activity detection so it doesn't invent text in silences.
+  It brings in real vertical Shorts and TikToks from European Portuguese teachers (Practice Portuguese,
+  Portuguese Lab, Portuguese With Leo), with punctuation. YouTube's own auto-captions are the fallback for
+  videos longer than 10 minutes. Speech recognition is never 100% accurate, especially with European
+  Portuguese's reduced vowels, so these are marked *Auto subtitles: may contain mistakes*. Turn them off in
+  **You → Include auto-subtitled videos**.
+
+### Word-by-word sync
+
+The word being spoken is highlighted live (turn it off in **You → Highlight words as they are spoken**).
+- Human subtitles keep their human text; each word's time comes from aligning that text with YouTube's
+  speech-recognition track of the same video, which has per-word timestamps.
+- Whisper subtitles carry per-word timestamps from Whisper's DTW alignment.
+- Lines with no measured timing spread the highlight over the line by word length.
 
 Sources today: *Portuguese With Leo* (European Portuguese teacher, captions written by him) and
 TEDx talks recorded at events in Portugal with Portuguese captions. Brazilian events (e.g. TEDxPortoAlegre),
 talks whose audio isn't Portuguese, and videos that can't be embedded are filtered out.
 
 ## Other platforms (TikTok, Instagram, Facebook)
+
+**TikTok is in the app since v1.2.0**: TikToks from European Portuguese teachers play in TikTok's official
+embed player inside the Shorts feed, with Whisper subtitles (labelled *Auto subtitles*). Instagram and Facebook are
+still out, for the reasons below.
+
 
 Investigated and deliberately not included yet:
 

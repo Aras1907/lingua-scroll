@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'data.dart';
+import 'pronounce.dart';
 import 'home.dart';
 import 'word_sheet.dart';
 
@@ -117,19 +118,31 @@ class _VocabPageState extends State<VocabPage> {
                   direction: DismissDirection.endToStart,
                   background: Container(color: cs.error, alignment: Alignment.centerRight, padding: const EdgeInsets.only(right: 20), child: Icon(Icons.delete, color: cs.onError)),
                   onDismissed: (_) {
-                    store.unsave(w.word);
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text('Removed "${w.word}"'),
-                      action: SnackBarAction(label: 'Undo', onPressed: () => store.save(w)),
-                    ));
+                    store.unsave(w.word, keepVoice: true);
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(
+                          content: Text('Removed "${w.word}"'),
+                          action: SnackBarAction(label: 'Undo', onPressed: () => store.save(w)),
+                        ))
+                        .closed
+                        .then((r) {
+                      if (r != SnackBarClosedReason.action && !store.isSaved(w.word) && w.voice != null) File(w.voice!).delete().ignore();
+                    });
                   },
                   child: ListTile(
                     title: Text(w.word, style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text('${w.meaning}\n"${w.context}"', maxLines: 3, overflow: TextOverflow.ellipsis),
                     isThreeLine: true,
-                    trailing: w.videoId == null || store.byId(w.videoId!) == null
-                        ? null
-                        : IconButton(tooltip: 'Open video', icon: const Icon(Icons.play_circle_outline), onPressed: () => openVideo(context, store, store.byId(w.videoId!)!, startMs: w.atMs)),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (w.voice != null || w.clip != null)
+                        IconButton(
+                          tooltip: 'Pronunciation',
+                          icon: Icon(w.voice != null ? Icons.mic : Icons.record_voice_over),
+                          onPressed: () => openPronunciation(context, store, w).then((_) => setState(() {})),
+                        ),
+                      if (w.videoId != null && store.byId(w.videoId!) != null)
+                        IconButton(tooltip: 'Open video', icon: const Icon(Icons.play_circle_outline), onPressed: () => openVideo(context, store, store.byId(w.videoId!)!, startMs: w.atMs)),
+                    ]),
                     onTap: () => showWordSheet(context, store: store, word: w.word, context_: w.context, videoId: w.videoId, atMs: w.atMs)
                         .then((_) => setState(() {})),
                   ),

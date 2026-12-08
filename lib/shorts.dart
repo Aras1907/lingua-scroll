@@ -3,6 +3,7 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import 'data.dart';
 import 'home.dart';
+import 'tiktok.dart';
 import 'watch.dart';
 import 'widgets.dart';
 import 'word_sheet.dart';
@@ -48,7 +49,14 @@ class _ShortsPageState extends State<ShortsPage> {
         scrollDirection: Axis.vertical,
         itemCount: list.length,
         onPageChanged: (i) => setState(() => index = i),
-        itemBuilder: (_, i) => i == index
+        itemBuilder: (_, i) => i == index && list[i].video.tiktok
+            ? TikTokShort(
+                key: ValueKey(list[i].key),
+                store: widget.store,
+                clip: list[i],
+                onEnded: () => pages.nextPage(duration: const Duration(milliseconds: 350), curve: Curves.easeOut),
+              )
+            : i == index
             ? _ShortPlayer(
                 key: ValueKey(list[i].key),
                 store: widget.store,
@@ -75,7 +83,7 @@ class _ShortPlayer extends StatefulWidget {
   State<_ShortPlayer> createState() => _ShortPlayerState();
 }
 
-class _ShortPlayerState extends State<_ShortPlayer> with CaptionSync {
+class _ShortPlayerState extends State<_ShortPlayer> with CaptionSync, YoutubeSync {
   bool paused = false, ended = false, _gesturesHooked = false;
   Clip get clip => widget.clip;
   Video get v => clip.video;
@@ -135,31 +143,165 @@ class _ShortPlayerState extends State<_ShortPlayer> with CaptionSync {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final current = cue >= 0 && cue < cues.length ? cues[cue] : null;
-    final playerBox = IgnorePointer(
-      child: YoutubePlayer(controller: player, aspectRatio: v.short ? 9 / 16 : 16 / 9, enableFullScreenOnVerticalDrag: false, autoFullScreen: false, backgroundColor: Colors.black),
+  Widget build(BuildContext context) => _ShortLayout(
+        sync: this,
+        store: store,
+        clip: clip,
+        paused: paused,
+        // The player's WebView is drawn in an overlay above the page, so nothing may sit on top of it.
+        player: IgnorePointer(
+          child: YoutubePlayer(controller: player, aspectRatio: v.short ? 9 / 16 : 16 / 9, enableFullScreenOnVerticalDrag: false, autoFullScreen: false, backgroundColor: Colors.black),
+        ),
+        onOpen: () async {
+          await player.pauseVideo();
+          if (context.mounted) await openVideo(context, store, v, startMs: clip.startMs);
+        },
+      );
+}
+
+/// A TikTok video in the Shorts feed (or alone, from Home). Whole video, Whisper subtitles.
+class TikTokShort extends StatefulWidget {
+  final Store store;
+  final Clip clip;
+  final VoidCallback? onEnded;
+  const TikTokShort({super.key, required this.store, required this.clip, this.onEnded});
+
+  @override
+  State<TikTokShort> createState() => _TikTokShortState();
+}
+
+class _TikTokShortState extends State<TikTokShort> with CaptionSync {
+  late final TikTokPlayer tt;
+  bool playing = false, started = false, ended = false;
+  Video get v => widget.clip.video;
+
+  @override
+  Future<void> seekMs(int ms) => tt.seekMs(ms);
+  @override
+  Future<void> play() => tt.play();
+  @override
+  Future<void> pause() => tt.pause();
+  @override
+  bool get isPlaying => playing;
+
+  @override
+  void initState() {
+    super.initState();
+    tt = TikTokPlayer(v.id, onEvent: (type, value) {
+      if (!mounted) return;
+      switch (type) {
+        case 'onPlayerReady':
+          tt.unMute();
+          tt.play();
+        case 'onCurrentTime' when value is Map && value['currentTime'] is num:
+          onPosition(((value['currentTime'] as num) * 1000).round());
+        case 'onStateChange' when value is num:
+          // -1 init, 0 ended, 1 playing, 2 paused, 3 buffering
+          final p = value == 1;
+          onPlaying(p);
+          if (p != playing || (p && !started)) {
+            setState(() {
+              playing = p;
+              started |= p;
+            });
+          }
+          if (value == 0 && !ended) {
+            ended = true;
+            widget.onEnded?.call();
+          }
+      }
+    });
+    widget.store.clipSeen(widget.clip);
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.store.watched(v.id));
+    widget.store.subtitles(v.id).then((c) {
+      if (mounted) setState(() => cues = c);
+    });
+  }
+
+  @override
+  void dispose() {
+    stopSync();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => _ShortLayout(
+        sync: this,
+        store: widget.store,
+        clip: widget.clip,
+        paused: started && !playing,
+        // A normal platform view: Flutter gets the swipes, our tap toggles play.
+        player: AspectRatio(aspectRatio: 9 / 16, child: IgnorePointer(child: tt.view())),
+        onOpen: () => _transcript(context),
+      );
+
+  void _transcript(BuildContext context) => showModalBottomSheet(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (_) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          builder: (_, scroll) => ListView.builder(
+            controller: scroll,
+            itemCount: cues.length,
+            itemBuilder: (context, i) => ListTile(
+              leading: Text(_ts(cues[i].start), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontSize: 12)),
+              title: SubtitleLine(cues[i].text,
+                  size: 15, store: widget.store, align: TextAlign.start, color: Theme.of(context).colorScheme.onSurface,
+                  onWord: (w, j) => tapWord(widget.store, v.id, w, cues[i], j)),
+              onTap: () {
+                Navigator.pop(context);
+                seekCue(i);
+              },
+            ),
+          ),
+        ),
+      );
+}
+
+/// Opens one TikTok video full screen (from Home or search).
+Future<void> openTikTok(BuildContext context, Store store, Video v) => Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(backgroundColor: Colors.black, foregroundColor: Colors.white),
+          body: TikTokShort(store: store, clip: Clip(v, 0, 0, v.title)),
+        ),
+      ),
     );
+
+/// Shorts page layout: player, then the subtitle, then info and actions, one below the other.
+class _ShortLayout extends StatelessWidget {
+  final CaptionSync sync;
+  final Store store;
+  final Clip clip;
+  final bool paused;
+  final Widget player;
+  final VoidCallback onOpen;
+  const _ShortLayout({required this.sync, required this.store, required this.clip, required this.paused, required this.player, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = clip.video, cues = sync.cues, cue = sync.cue;
+    final current = cue >= 0 && cue < cues.length ? cues[cue] : null;
+    void toggle() => paused || !sync.isPlaying ? sync.play() : sync.pause();
     final subtitle = current == null
         ? const SizedBox.shrink()
         : Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(10)),
-            child: SubtitleLine(current.text, size: store.subtitleSize + 2, store: store, onWord: (w) => tapWord(store, v.id, w, current)),
+            child: SubtitleLine(current.text,
+                size: store.subtitleSize + 2, store: store, cue: current, pos: sync.pos, onWord: (w, i) => sync.tapWord(store, v.id, w, current, i)),
           );
-    // The player's WebView is drawn in an overlay above the page, so nothing may sit on top of it:
-    // player, subtitle and info are laid out one below the other.
     return Column(children: [
       Expanded(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => paused ? player.playVideo() : player.pauseVideo(),
-          child: Center(child: playerBox),
-        ),
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: toggle, child: Center(child: player)),
       ),
       GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => paused ? player.playVideo() : player.pauseVideo(),
+        onTap: toggle,
         child: Container(
           constraints: const BoxConstraints(minHeight: 120),
           alignment: Alignment.center,
@@ -183,7 +325,7 @@ class _ShortPlayerState extends State<_ShortPlayer> with CaptionSync {
         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text('@${v.channel.replaceAll(' ', '')}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+              Text(v.tiktok ? '@${v.user} · TikTok' : '@${v.channel.replaceAll(' ', '')}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
               Text(v.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 13)),
               const SizedBox(height: 2),
@@ -191,14 +333,21 @@ class _ShortPlayerState extends State<_ShortPlayer> with CaptionSync {
                 [if (!v.short) 'Clip ${_ts(clip.startMs)}–${_ts(clip.endMs)}', v.level, for (final t in v.topics.take(2)) '#${t.replaceAll(RegExp(r'[^A-Za-z]'), '')}'].join(' · '),
                 style: const TextStyle(color: Colors.white70, fontSize: 12),
               ),
-              if (v.auto) const Text('Auto subtitles · may contain mistakes', style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
+              if (v.online && v.tiktok)
+                const Text('No subtitles for this TikTok yet', style: TextStyle(color: Colors.amberAccent, fontSize: 12))
+              else if (v.auto)
+                const Text('Auto subtitles · may contain mistakes', style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
             ]),
           ),
-          _Action(Icons.replay, 'Line', () => seekCue(cue < 0 ? 0 : cue)),
-          _Action(v.short ? Icons.subject : Icons.open_in_full, v.short ? 'Transcript' : 'Full', () async {
-            await player.pauseVideo();
-            if (context.mounted) await openVideo(context, store, v, startMs: clip.startMs);
-          }),
+          ListenableBuilder(
+            listenable: store,
+            builder: (_, _) {
+              final c = store.creatorOf(v), on = store.isSubscribed(c.id);
+              return _Action(on ? Icons.check : Icons.person_add_alt, on ? 'Following' : 'Follow', () => on ? store.unsubscribe(c.id) : store.subscribe(c));
+            },
+          ),
+          _Action(Icons.replay, 'Line', () => sync.seekCue(cue < 0 ? 0 : cue)),
+          _Action(v.short ? Icons.subject : Icons.open_in_full, v.short ? 'Transcript' : 'Full', onOpen),
           _Action(Icons.volume_up, 'Speak', current == null ? null : () => speak(current.text)),
         ]),
       ),

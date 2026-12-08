@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'data.dart';
+import 'pronounce.dart';
 
 final _tts = FlutterTts();
 
@@ -24,25 +26,52 @@ class SubtitleLine extends StatelessWidget {
   final String text;
   final double size;
   final Store store;
-  final void Function(String word) onWord;
+  final void Function(String word, int index) onWord; // index among the line's words
   final TextAlign align;
   final Color color;
+  final Cue? cue; // with [pos]: highlight the word being spoken
+  final ValueListenable<int>? pos;
   const SubtitleLine(this.text,
-      {super.key, required this.size, required this.store, required this.onWord, this.align = TextAlign.center, this.color = Colors.white});
+      {super.key,
+      required this.size,
+      required this.store,
+      required this.onWord,
+      this.align = TextAlign.center,
+      this.color = Colors.white,
+      this.cue,
+      this.pos});
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
+    if (cue == null || pos == null || !store.karaoke) return _line(context, -1);
+    return ValueListenableBuilder<int>(valueListenable: pos!, builder: (context, ms, _) => _line(context, cue!.wordAt(ms)));
+  }
+
+  Widget _line(BuildContext context, int active) {
+    // Over video (white text on black) a bright green; on the page the theme's own primary (dark green in light mode).
+    final accent = color == Colors.white ? const Color(0xFF6EDB9A) : Theme.of(context).colorScheme.primary;
+    const live = Color(0xFF6EDB9A); // spoken-word box: same in both themes so its dark text always reads
+    var n = 0;
+    final tokens = [for (final (t, isWord) in tokenize(text)) (t, isWord, isWord ? n++ : -1)];
     return Wrap(
       alignment: align == TextAlign.center ? WrapAlignment.center : WrapAlignment.start,
       children: [
-        for (final (t, isWord) in tokenize(text))
+        for (final (t, isWord, i) in tokens)
           if (!isWord)
             Text(t, style: TextStyle(fontSize: size, color: color, height: 1.35))
+          else if (i == active)
+            InkWell(
+              onTap: () => onWord(t, i),
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: live, borderRadius: BorderRadius.circular(5)),
+                // near-black on light green: ~13:1 contrast, readable over any video frame
+                child: Text(t, style: TextStyle(fontSize: size, height: 1.35, color: const Color(0xFF06140B), fontWeight: FontWeight.w800)),
+              ),
+            )
           else
             InkWell(
               borderRadius: BorderRadius.circular(4),
-              onTap: () => onWord(t),
+              onTap: () => onWord(t, i),
               child: Text(
                 t,
                 style: TextStyle(
@@ -61,7 +90,7 @@ class SubtitleLine extends StatelessWidget {
 }
 
 Future<void> showWordSheet(BuildContext context,
-    {required Store store, required String word, required String context_, String? videoId, int atMs = 0, VoidCallback? onReplay}) {
+    {required Store store, required String word, required String context_, String? videoId, int atMs = 0, (int, int)? clip, VoidCallback? onReplay}) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -72,7 +101,7 @@ Future<void> showWordSheet(BuildContext context,
       initialChildSize: 0.62,
       minChildSize: 0.35,
       maxChildSize: 0.95,
-      builder: (_, scroll) => _WordSheet(store, word, context_, videoId, atMs, onReplay, scroll),
+      builder: (_, scroll) => _WordSheet(store, word, context_, videoId, atMs, clip, onReplay, scroll),
     ),
   );
 }
@@ -82,9 +111,10 @@ class _WordSheet extends StatefulWidget {
   final String word, sentence;
   final String? videoId;
   final int atMs;
+  final (int, int)? clip;
   final VoidCallback? onReplay;
   final ScrollController scroll;
-  const _WordSheet(this.store, this.word, this.sentence, this.videoId, this.atMs, this.onReplay, this.scroll);
+  const _WordSheet(this.store, this.word, this.sentence, this.videoId, this.atMs, this.clip, this.onReplay, this.scroll);
 
   @override
   State<_WordSheet> createState() => _WordSheetState();
@@ -135,6 +165,8 @@ class _WordSheetState extends State<_WordSheet> {
         ipa: entry?.ipa ?? lemmaEntry?.ipa,
         videoId: widget.videoId,
         atMs: widget.atMs,
+        clip0: widget.clip,
+        clip: widget.clip,
       ));
     }
     setState(() {});
@@ -201,6 +233,9 @@ class _WordSheetState extends State<_WordSheet> {
         const SizedBox(height: 8),
         _method(Icons.bookmark_add, 'Sentence mining + spaced repetition',
             'Save it with this sentence, then review it in the Words tab just before you forget it.', _toggleSave, saved ? 'Saved' : 'Save'),
+        _method(Icons.graphic_eq, 'Pronunciation from the clip',
+            'Hear just this word, cut from the video. Wrong cut? Adjust it or record your own voice instead.',
+            saved ? () => openPronunciation(context, widget.store, widget.store.saved(w)!) : null, saved ? 'Listen' : 'Save first'),
         if (widget.onReplay != null)
           _method(Icons.record_voice_over, 'Shadowing', 'Replay the line and say it out loud with the speaker, copying the rhythm.', () {
             Navigator.pop(context);

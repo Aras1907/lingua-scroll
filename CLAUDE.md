@@ -8,7 +8,8 @@ Guidance for Claude Code (and humans) working in this repo.
 subtitles where every word is tappable. Current language: **European Portuguese (pt-PT)**.
 
 - Home: YouTube-like feed (category chips, search, "For you" recommendations, Shorts shelf).
-- Shorts: vertical swipe feed of 25–60 s clips (and real Shorts when they have human captions).
+- Shorts: vertical swipe feed of real YouTube Shorts, TikToks (official embed player) and 25–60 s clips.
+- Word-by-word sync: the spoken word is highlighted live (`Cue.wordStarts`, `SubtitleLine(cue:, pos:)`).
 - Watch: player + live subtitle panel (prev/replay/next line, speed) + tappable transcript + "Up next".
 - Tap a word → bottom sheet: pt-PT IPA, definitions, lemma ("form of falar"), the sentence it came from,
   text-to-speech, and polyglot study methods (sentence mining + SRS, shadowing, Forvo, Priberam,
@@ -20,18 +21,24 @@ subtitles where every word is tappable. Current language: **European Portuguese 
 
 1. **Human subtitles** (`captions: "pt-PT"|"pt"`): caption tracks written by the creator
    (`tools/sources.txt`, fetched with `--write-subs`). Always preferred.
-2. **Auto subtitles** (`captions: "auto"`): YouTube's own speech recognition, original-language track
-   `pt-orig` (`tools/sources_auto.txt`, `AUTO=1 tools/fetch_content.sh`). Only for `AUTO_CHANNELS`
-   (European Portuguese teachers). These bring real vertical Shorts. They can contain mistakes.
+2. **Auto subtitles** (`captions: "auto"`), only for `AUTO_CHANNELS` (European Portuguese teachers):
+   - **Whisper large-v3** via whisper.cpp (`tools/transcribe.sh`, local + free, GPU through Vulkan) for every
+     item up to 10 min, incl. TikToks. VAD (`--vad`) and `-mc 0` stop Whisper's hallucination/repeat loops;
+     `build_catalog.py` also drops known junk lines (`WHISPER_JUNK`, e.g. "amara.org").
+   - YouTube's own ASR (`pt-orig`) as fallback for longer videos.
 
 The UI always labels tier 2 ("Auto subtitles: may contain mistakes" on Watch and Shorts, "Auto subs" on
 cards). Users can hide it in You → "Include auto-subtitled videos" (`Store.showAuto`; `Store.videos` and
 `Store.clips` are already filtered). No subtitle system is 100% accurate; human captions are the closest.
-The Shorts feed mixes real Shorts with 25–60 s clips of long videos cut on sentence boundaries (`make_clips`).
 
-TikTok/Instagram/Facebook were evaluated: no human captions are available there, Instagram needs a
-login, and Instagram/Facebook embeds don't report playback time (needed to sync subtitles).
-See README "Other platforms".
+**Word timing** (4th element of each cue: word start offsets in ms, one per `tokenize` word):
+human lines are aligned (`align()`, difflib) to YouTube's per-word ASR timestamps or to Whisper words, so the
+text stays human and only the times are machine-made. Whisper lines use DTW token times (`-dtw large.v3`).
+Lines without timing are estimated in the app (`Cue.wordStarts`). `WORD` in build_catalog.py must stay
+identical to `_token` in data.dart, or offsets attach to the wrong words.
+
+TikTok plays through `lib/tiktok.dart` (official `player/v1` iframe; position via postMessage).
+Instagram/Facebook embeds don't report playback time, so subtitles can't be synced there (README "Other platforms").
 
 ## Layout
 
@@ -41,19 +48,35 @@ lib/
   data.dart        Models (Video, Clip, Cue, Entry, SavedWord), Store (ChangeNotifier + SharedPreferences),
                    Dictionary (bundled + Wiktionary online fallback), recommender, SRS, exporters
   home.dart        Feed, chips, search, Shorts shelf, openVideo()
-  shorts.dart      Vertical PageView; only the visible page owns a WebView (RAM)
-  watch.dart       WatchPage + CaptionSync mixin (position → cue via binary search `cueAt`)
+  shorts.dart      Vertical PageView; only the visible page owns a WebView (RAM). _ShortPlayer (YouTube),
+                   TikTokShort, shared _ShortLayout; openTikTok() for TikToks opened from Home
+  watch.dart       WatchPage; CaptionSync (player-agnostic: position → cue/word, interpolated between
+                   reports) + YoutubeSync (youtube_player_iframe implementation)
+  tiktok.dart      TikTokPlayer: TikTok embed iframe in a WebView, events over the `Tt` JS channel
   word_sheet.dart  Tappable SubtitleLine, word bottom sheet, TTS, allow-listed external links
   vocab.dart       Saved words, export, ReviewPage (flashcards)
-  widgets.dart     Pill, VideoThumb, VideoCard, VideoRow
+  pronounce.dart   Per-word pronunciation: plays only the word's part of the video (SavedWord.clip, from
+                   wordClip()), nudge start/end, or the user's own recording (record + audioplayers); Reset warns
+  subs.dart        Subscriptions tab + CreatorsPage (search YouTube, TikTok @handle/link, bundled creators; also You → Creators)
+  online.dart      Online: live YouTube (youtube_explode_dart: search, uploads, captions) + TikTok creator embed page
+  live.dart        Live TV: liveChannels, liveVideoId() (channel /live page), LiveWatchPage reads YouTube's caption DOM from
+                   the same-origin player iframe; fallback = LiveAsrService (Kotlin: AudioPlaybackCapture → SpeechRecognizer)
+  widgets.dart     Pill, VideoThumb, VideoCard, VideoRow, SubscribeButton
 assets/
   catalog.json     {language, videos[], clips[]}: generated, don't hand-edit
-  subs/<id>.json   [[startMs, endMs, text], ...]: generated
+  subs/<id>.json   [[startMs, endMs, text, [wordOffsetMs...]?], ...]: generated
+  thumbs/<id>.jpg  TikTok thumbnails (their CDN URLs expire): generated
   dict.json        compact pt→en dictionary limited to words in the subtitles: generated
 tools/
   sources.txt          channels/searches with human captions (pt-PT only)
   sources_auto.txt     pt-PT channels fetched with YouTube auto-captions
-  fetch_content.sh     yt-dlp: info.json + human pt captions (json3) into a raw dir
+  fetch_content.sh     yt-dlp: info.json + human pt captions + pt-orig ASR (word timing) as json3
+  discover_creators.py finds European Portuguese YouTube creators (seeds + searches) and keeps those whose speech
+                       scores Portugal over Brazil ("estou a fazer" vs "estou fazendo", fixe/né...) → creators.txt
+  tv_queries.txt       searches for official pt-PT TV/kids (dubbed cartoons)/streamer channels → tv.txt (reviewed by hand)
+  tv.txt               those channels: allowed like creators, topic "TV & Cartoons"
+  creators.txt         verified creators (channel ids); build_catalog allows them with auto subtitles, topic "Creators"
+  transcribe.sh        whisper.cpp large-v3 (+VAD, DTW word times) → <raw>/<id>.whisper.json; YouTube or TikTok URLs
   build_catalog.py     raw → catalog.json + subs/ + clips; filters non-PT TEDx, Brazil-titled, non-embeddable
   build_dictionary.py  kaikki.org Wiktionary JSONL → dict.json (streams 600 MB, ~35 MB RAM)
   make_icon.py         launcher icons
@@ -69,7 +92,13 @@ flutter analyze && flutter test
 RAW=/some/scratch/raw; RAWAUTO=/some/scratch/rawauto
 tools/fetch_content.sh "$RAW"                 # human captions
 AUTO=1 tools/fetch_content.sh "$RAWAUTO"      # YouTube auto-captions (pt-orig)
-python3 -I tools/build_catalog.py "$RAW" "$RAWAUTO" assets
+# Whisper (free, local): build whisper.cpp with -DGGML_VULKAN=ON into ~/development/tools/whisper.cpp and put
+# ggml-large-v3-q5_0.bin + ggml-silero-v5.1.2.bin in ~/development/tools/models. ONE job at a time (4 GB VRAM).
+GGML_VK_VISIBLE_DEVICES=1 tools/transcribe.sh "$RAWW" < urls.txt   # 1 = the NVIDIA GPU on this box
+yt-dlp --skip-download --write-thumbnail --convert-thumbnails jpg -o "$RAWW/%(id)s.%(ext)s" -a tiktok_urls.txt
+python3 -I tools/discover_creators.py "$RAWC" tools/creators.txt tools/creator_seeds.txt  # ~2 h, resumable
+QUERIES=tools/tv_queries.txt python3 -I tools/discover_creators.py "$RAWC" tools/tv.txt   # then keep official channels only
+python3 -I tools/build_catalog.py "$RAW" "$RAWW" "$RAWAUTO" "$RAWC" assets   # first dir wins per file name
 curl -L -o /some/scratch/pt.jsonl https://kaikki.org/dictionary/Portuguese/kaikki.org-dictionary-Portuguese.jsonl
 python3 -I tools/build_dictionary.py /some/scratch/pt.jsonl assets
 
@@ -95,7 +124,15 @@ Gradle builds in parallel.
 - `youtube_player_iframe` draws its WebView in an **overlay above the page**: never stack Flutter widgets on
   top of the player (they get hidden) and don't rely on parent gesture detectors over it. Shorts lays
   player/subtitle/info out in a Column and forwards swipes/taps from the page via the `LsGesture` JS channel.
-- YouTube's own captions are unloaded on play (`CaptionSync.startSync`); the app draws its own.
+- YouTube's own captions are unloaded on play (`YoutubeSync.startSync`); the app draws its own.
+- TikTok player: the HTML is loaded with baseUrl `https://www.tiktok.com/` (otherwise its cookies are third-party,
+  blocked, and it shows "Unable to load player"). Its cookie banner is hidden by CSS (it can't be tapped).
+  Never load `player/v1` top-level: on mobile it shows an "open the app" page instead of the video.
+- Theme follows the system (`themeMode: ThemeMode.system`): use `colorScheme` colours, not hard-coded ones, except over
+  video (black panels, Shorts) where white text is right. The spoken-word box is a fixed light green with dark text in both.
+- Online videos (`Video.online`, `captions: 'online'`) live in `Store.online` for the session only; `Store.subtitles`
+  fetches their captions live. Creator keys: YouTube channel id, `tt:<handle>` for TikTok (`Video.creatorId`).
+- Never add unlicensed sources (sites re-hosting films/cartoons such as TVParaPobres): official channels only.
 - External links: only fixed `https` hosts in `word_sheet.dart`, words always `Uri.encodeComponent`-ed.
 - Online dictionary text is rendered as plain `Text` (HTML stripped), never as HTML.
 - Adding a language: add sources + a `languages` entry with `ready: true`, generate assets per

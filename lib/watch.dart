@@ -1,64 +1,129 @@
+import 'dart:math';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import 'data.dart';
+import 'home.dart';
 import 'widgets.dart';
 import 'word_sheet.dart';
 
-/// Tracks which subtitle line is on screen for a playing YouTube controller.
+/// Tracks which subtitle line (and word) is playing, for any player.
+/// The player-specific part implements [seekMs], [play], [pause] and [isPlaying] and reports
+/// position and play state through [onPosition] / [onPlaying].
 mixin CaptionSync<T extends StatefulWidget> on State<T> {
-  late YoutubePlayerController player;
   List<Cue> cues = const [];
   int cue = -1;
-  StreamSubscription? _sub, _stateSub;
   bool _pausedForWord = false;
 
-  void startSync() {
-    // YouTube may still draw its own (sometimes auto-translated) captions; ours replace them.
-    _stateSub = player.stream.listen((v) {
-      if (v.playerState == PlayerState.playing) {
-        player.webViewController
-            .runJavaScript("try{player.unloadModule('captions');player.unloadModule('cc');}catch(e){}")
-            .catchError((_) {});
-      }
-    });
-    _sub = player.videoStateStream.listen((s) {
-      final i = cueAt(cues, s.position.inMilliseconds);
-      if (i != cue && mounted) setState(() => cue = i);
-    });
+  /// Playback position in ms, interpolated between player reports so the word highlight moves smoothly.
+  final pos = ValueNotifier<int>(0);
+  double rate = 1;
+  int _baseMs = 0;
+  final _clock = Stopwatch();
+  Timer? _tick;
+
+  Future<void> seekMs(int ms);
+  Future<void> play();
+  Future<void> pause();
+  bool get isPlaying;
+
+  void onPosition(int ms) {
+    _baseMs = ms;
+    _clock.reset();
+    _apply(ms);
+  }
+
+  void onPlaying(bool playing) {
+    if (playing) {
+      _clock.start();
+      _tick ??= Timer.periodic(const Duration(milliseconds: 60), (_) => _apply(_baseMs + (_clock.elapsedMilliseconds * rate).round()));
+    } else {
+      _clock.stop();
+      _tick?.cancel();
+      _tick = null;
+    }
+  }
+
+  void _apply(int ms) {
+    pos.value = ms;
+    final i = cueAt(cues, ms);
+    if (i != cue && mounted) setState(() => cue = i);
   }
 
   Future<void> seekCue(int i) async {
     if (i < 0 || i >= cues.length) return;
     setState(() => cue = i);
-    await player.seekTo(seconds: cues[i].start / 1000, allowSeekAhead: true);
-    await player.playVideo();
+    onPosition(cues[i].start);
+    await seekMs(cues[i].start);
+    await play();
   }
 
-  Future<void> tapWord(Store store, String videoId, String word, Cue c) async {
-    final wasPlaying = player.value.playerState == PlayerState.playing;
-    if (wasPlaying) {
+  Future<void> tapWord(Store store, String videoId, String word, Cue c, int index) async {
+    if (isPlaying) {
       _pausedForWord = true;
-      await player.pauseVideo();
+      await pause();
     }
     if (!mounted) return;
     await showWordSheet(context,
-        store: store, word: word, context_: c.text, videoId: videoId, atMs: c.start, onReplay: () {
+        store: store, word: word, context_: c.text, videoId: videoId, atMs: c.start, clip: wordClip(c, index), onReplay: () {
       _pausedForWord = false;
       seekCue(cues.indexOf(c));
     });
     if (_pausedForWord && mounted) {
       _pausedForWord = false;
-      await player.playVideo();
+      await play();
     }
   }
 
   void stopSync() {
+    _tick?.cancel();
+    pos.dispose();
+  }
+}
+
+/// [CaptionSync] for a youtube_player_iframe controller.
+mixin YoutubeSync<T extends StatefulWidget> on CaptionSync<T> {
+  late YoutubePlayerController player;
+  StreamSubscription? _sub, _stateSub;
+
+  @override
+  Future<void> seekMs(int ms) => player.seekTo(seconds: ms / 1000, allowSeekAhead: true);
+  @override
+  Future<void> play() => player.playVideo();
+  @override
+  Future<void> pause() => player.pauseVideo();
+  @override
+  bool get isPlaying => player.value.playerState == PlayerState.playing;
+
+  void startSync() {
+    _stateSub = player.stream.listen((v) {
+      onPlaying(v.playerState == PlayerState.playing);
+      if (v.playerState == PlayerState.playing) {
+        // YouTube may still draw its own (sometimes auto-translated) captions; ours replace them.
+        player.webViewController
+            .runJavaScript("try{player.unloadModule('captions');player.unloadModule('cc');}catch(e){}")
+            .catchError((_) {});
+      }
+    });
+    _sub = player.videoStateStream.listen((s) => onPosition(s.position.inMilliseconds));
+  }
+
+  @override
+  void stopSync() {
     _sub?.cancel();
     _stateSub?.cancel();
+    super.stopSync();
   }
+}
+
+/// The part of the video where word [i] of [c] is spoken, with a little margin so it isn't clipped.
+(int, int)? wordClip(Cue c, int i) {
+  final ws = c.wordStarts;
+  if (i < 0 || i >= ws.length) return null;
+  final end = i + 1 < ws.length ? ws[i + 1] : c.end;
+  return (max(0, ws[i] - 150), min(end + 150, ws[i] + 1800));
 }
 
 /// Index of the cue showing at [ms], or -1 between lines. Binary search: called every 100 ms.
@@ -87,10 +152,9 @@ class WatchPage extends StatefulWidget {
   State<WatchPage> createState() => _WatchPageState();
 }
 
-class _WatchPageState extends State<WatchPage> with CaptionSync {
+class _WatchPageState extends State<WatchPage> with CaptionSync, YoutubeSync {
   final _scroll = ScrollController();
   bool showTranscript = true;
-  double speed = 1;
   int lastShown = -1;
 
   Video get v => widget.video;
@@ -130,8 +194,8 @@ class _WatchPageState extends State<WatchPage> with CaptionSync {
 
   void _setSpeed() {
     const speeds = [1.0, 0.75, 0.5, 1.25];
-    speed = speeds[(speeds.indexOf(speed) + 1) % speeds.length];
-    player.setPlaybackRate(speed);
+    rate = speeds[(speeds.indexOf(rate) + 1) % speeds.length];
+    player.setPlaybackRate(rate);
     setState(() {});
   }
 
@@ -161,7 +225,8 @@ class _WatchPageState extends State<WatchPage> with CaptionSync {
                       margin: const EdgeInsets.symmetric(horizontal: 48),
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       color: Colors.black54,
-                      child: SubtitleLine(current!.text, size: store.subtitleSize + 2, store: store, onWord: (w) => tapWord(store, v.id, w, current!)),
+                      child: SubtitleLine(current!.text,
+                          size: store.subtitleSize + 2, store: store, cue: current, pos: pos, onWord: (w, i) => tapWord(store, v.id, w, current!, i)),
                     ),
                   )
                 : const SizedBox.shrink(),
@@ -178,13 +243,13 @@ class _WatchPageState extends State<WatchPage> with CaptionSync {
                 child: current == null
                     ? const SizedBox(height: 40, key: ValueKey(-1))
                     : SubtitleLine(current!.text,
-                        key: ValueKey(cue), size: store.subtitleSize, store: store, onWord: (w) => tapWord(store, v.id, w, current!)),
+                        key: ValueKey(cue), size: store.subtitleSize, store: store, cue: current, pos: pos, onWord: (w, i) => tapWord(store, v.id, w, current!, i)),
               ),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 IconButton(tooltip: 'Previous line', onPressed: () => seekCue(cue <= 0 ? 0 : cue - 1), icon: const Icon(Icons.skip_previous, color: Colors.white70)),
                 IconButton(tooltip: 'Replay line', onPressed: () => seekCue(cue < 0 ? 0 : cue), icon: const Icon(Icons.replay, color: Colors.white70)),
                 IconButton(tooltip: 'Next line', onPressed: () => seekCue(cue + 1), icon: const Icon(Icons.skip_next, color: Colors.white70)),
-                TextButton(onPressed: _setSpeed, child: Text('${speed}x', style: const TextStyle(color: Colors.white70))),
+                TextButton(onPressed: _setSpeed, child: Text('${rate}x', style: const TextStyle(color: Colors.white70))),
               ]),
             ]),
           ),
@@ -196,10 +261,18 @@ class _WatchPageState extends State<WatchPage> with CaptionSync {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(v.title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 6),
-                    Text('${v.channel} · ${v.length} · ${v.wpm} words/min', style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+                    Row(children: [
+                      Expanded(
+                        child: Text([v.channel, if (v.duration > 0) v.length, if (v.wpm > 0) '${v.wpm} words/min'].join(' · '),
+                            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+                      ),
+                      SubscribeButton(store: store, creator: store.creatorOf(v)),
+                    ]),
                     const SizedBox(height: 8),
                     Wrap(spacing: 6, runSpacing: 6, children: [
-                      v.auto
+                      v.online
+                          ? const Pill(icon: Icons.public, label: "YouTube's subtitles: may be automatic or Brazilian")
+                          : v.auto
                           ? const Pill(icon: Icons.auto_awesome, label: 'Auto subtitles: may contain mistakes')
                           : const Pill(icon: Icons.verified, label: 'Human subtitles'),
                       Pill(label: v.level),
@@ -233,7 +306,13 @@ class _WatchPageState extends State<WatchPage> with CaptionSync {
                         ),
                         Expanded(
                           child: SubtitleLine(cues[i].text,
-                              size: 15, store: store, align: TextAlign.start, color: cs.onSurface, onWord: (w) => tapWord(store, v.id, w, cues[i])),
+                              size: 15,
+                              store: store,
+                              align: TextAlign.start,
+                              color: cs.onSurface,
+                              cue: i == cue ? cues[i] : null,
+                              pos: pos,
+                              onWord: (w, j) => tapWord(store, v.id, w, cues[i], j)),
                         ),
                       ]),
                     ),
@@ -246,7 +325,9 @@ class _WatchPageState extends State<WatchPage> with CaptionSync {
                     final o = related[i];
                     return VideoRow(
                       video: o,
-                      onTap: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => WatchPage(store: store, video: o))),
+                      onTap: () => o.tiktok
+                          ? openVideo(context, store, o)
+                          : Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => WatchPage(store: store, video: o))),
                     );
                   },
                 ),

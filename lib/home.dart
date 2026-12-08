@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 
 import 'data.dart';
+import 'live.dart';
+import 'shorts.dart';
 import 'watch.dart';
 import 'widgets.dart';
 
-Future<void> openVideo(BuildContext context, Store store, Video v, {int startMs = 0}) =>
-    Navigator.push(context, MaterialPageRoute(builder: (_) => WatchPage(store: store, video: v, startMs: startMs)));
+Future<void> openVideo(BuildContext context, Store store, Video v, {int startMs = 0}) => v.tiktok
+    ? openTikTok(context, store, v)
+    : Navigator.push(context, MaterialPageRoute(builder: (_) => WatchPage(store: store, video: v, startMs: startMs)));
 
 class HomePage extends StatefulWidget {
   final Store store;
@@ -26,10 +29,10 @@ class _HomePageState extends State<HomePage> {
     final long = store.videos.where((v) => !v.short);
     return switch (chip) {
       'For you' => store.recommended(),
-      'All' => long.toList(),
-      'Easy' => long.where((v) => v.level == 'Easy').toList(),
+      'All' => diversify(long.toList()),
+      'Easy' => diversify(long.where((v) => v.level == 'Easy').toList()),
       'Watched' => store.history.map(store.byId).whereType<Video>().where((v) => !v.short).toList(),
-      final t => long.where((v) => v.topics.contains(t)).toList(),
+      final t => diversify(long.where((v) => v.topics.contains(t)).toList()),
     };
   }
 
@@ -58,6 +61,7 @@ class _HomePageState extends State<HomePage> {
           const Text('🇵🇹', style: TextStyle(fontSize: 16)),
         ]),
         actions: [
+          IconButton(tooltip: 'Live TV', icon: const Icon(Icons.live_tv), onPressed: () => openLive(context, store)),
           IconButton(
             tooltip: 'Search',
             icon: const Icon(Icons.search),

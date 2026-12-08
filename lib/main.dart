@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'data.dart';
 import 'home.dart';
 import 'shorts.dart';
+import 'subs.dart';
 import 'vocab.dart';
 import 'widgets.dart';
 
@@ -22,11 +23,16 @@ class _AppState extends State<App> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF0B8A4A), brightness: Brightness.dark, surface: const Color(0xFF0F0F0F));
+    const seed = Color(0xFF0B8A4A);
+    final dark = ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark, surface: const Color(0xFF0F0F0F));
+    final light = ColorScheme.fromSeed(seedColor: seed, surface: Colors.white);
     return MaterialApp(
       title: 'LinguaScroll',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: scheme, scaffoldBackgroundColor: const Color(0xFF0F0F0F), appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF0F0F0F))),
+      // follows the phone's light/dark setting
+      themeMode: ThemeMode.system,
+      theme: ThemeData(colorScheme: light, scaffoldBackgroundColor: Colors.white, appBarTheme: const AppBarTheme(backgroundColor: Colors.white)),
+      darkTheme: ThemeData(colorScheme: dark, scaffoldBackgroundColor: const Color(0xFF0F0F0F), appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF0F0F0F))),
       home: FutureBuilder<Store>(
         future: _store,
         builder: (_, snap) {
@@ -64,7 +70,8 @@ class _ShellState extends State<Shell> {
             shortId = v.key;
           })),
       1 => ShortsPage(key: ValueKey(shortId), store: s, startId: shortId),
-      2 => VocabPage(store: s),
+      2 => SubscriptionsPage(store: s),
+      3 => VocabPage(store: s),
       _ => ProfilePage(store: s),
     };
     return Scaffold(
@@ -76,6 +83,7 @@ class _ShellState extends State<Shell> {
         destinations: [
           const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
           const NavigationDestination(icon: Icon(Icons.bolt_outlined), selectedIcon: Icon(Icons.bolt), label: 'Shorts'),
+          const NavigationDestination(icon: Icon(Icons.subscriptions_outlined), selectedIcon: Icon(Icons.subscriptions), label: 'Subscriptions'),
           NavigationDestination(
             icon: Badge(isLabelVisible: s.due.isNotEmpty, label: Text('${s.due.length}'), child: const Icon(Icons.bookmarks_outlined)),
             selectedIcon: const Icon(Icons.bookmarks),
@@ -134,6 +142,8 @@ class _OnboardingState extends State<Onboarding> {
           for (final t in s.topics)
             FilterChip(label: Text(t), selected: picked.contains(t), onSelected: (v) => setState(() => v ? picked.add(t) : picked.remove(t))),
         ]),
+        const SizedBox(height: 20),
+        InterestField(store: s),
       ]),
       // 3. recommendations
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -206,6 +216,14 @@ class ProfilePage extends StatelessWidget {
             ),
         ]),
       ),
+      ListTile(
+        leading: const Icon(Icons.subscriptions_outlined),
+        title: const Text('Creators you follow'),
+        subtitle: Text('${store.subscriptions.length} followed · search YouTube, add TikTok by @handle'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => openCreators(context, store),
+      ),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 4), child: InterestField(store: store)),
       SwitchListTile(
         title: const Text('Recommended content'),
         subtitle: const Text('Rank feed and Shorts by interests and watch history'),
@@ -214,9 +232,15 @@ class ProfilePage extends StatelessWidget {
       ),
       SwitchListTile(
         title: const Text('Include auto-subtitled videos'),
-        subtitle: const Text('More videos and real Shorts, but their subtitles come from speech recognition and can contain mistakes'),
+        subtitle: const Text('More videos, real Shorts and TikToks, but their subtitles come from speech recognition (Whisper) and can contain mistakes'),
         value: store.showAuto,
         onChanged: (v) => store.showAuto = v,
+      ),
+      SwitchListTile(
+        title: const Text('Highlight words as they are spoken'),
+        subtitle: const Text('Word-by-word sync on subtitles'),
+        value: store.karaoke,
+        onChanged: (v) => store.karaoke = v,
       ),
       ListTile(
         title: const Text('Subtitle size'),
@@ -237,7 +261,7 @@ class ProfilePage extends StatelessWidget {
         onTap: () => showAboutDialog(
           context: context,
           applicationName: 'LinguaScroll',
-          applicationVersion: '1.1.0',
+          applicationVersion: '1.3.0',
           children: const [
             Text('Videos are streamed from YouTube with the official embedded player and belong to their creators. '
                 'Most videos have human-made European Portuguese subtitles; videos marked "Auto subtitles" use YouTube speech recognition and can contain mistakes.\n\n'
@@ -248,6 +272,44 @@ class ProfilePage extends StatelessWidget {
       const SizedBox(height: 24),
     ]);
   }
+}
+
+/// Free-text interests ("futebol, receitas, gaming"): saved on submit or when focus leaves.
+class InterestField extends StatefulWidget {
+  final Store store;
+  const InterestField({super.key, required this.store});
+  @override
+  State<InterestField> createState() => _InterestFieldState();
+}
+
+class _InterestFieldState extends State<InterestField> {
+  late final _c = TextEditingController(text: widget.store.interestText);
+  late final FocusNode _focus = FocusNode()..addListener(() => _focus.hasFocus ? null : _save());
+
+  void _save() {
+    if (_c.text.trim() != widget.store.interestText) widget.store.interestText = _c.text;
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: _c,
+        focusNode: _focus,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _save(),
+        decoration: const InputDecoration(
+          labelText: 'Or describe what you like',
+          hintText: 'e.g. futebol, cooking, gaming, comedy, travel',
+          prefixIcon: Icon(Icons.edit_note),
+          border: OutlineInputBorder(),
+        ),
+      );
 }
 
 class _Header extends StatelessWidget {

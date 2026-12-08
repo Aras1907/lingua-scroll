@@ -275,7 +275,8 @@ class ProfilePage extends StatelessWidget {
   }
 }
 
-/// Free-text interests ("futebol, receitas, gaming"): saved on submit or when focus leaves.
+/// The user's own interests: type any genre or keyword ("memes", "anime", "Benfica", "true crime") and add it.
+/// Each one ranks matching videos up and gets its own chip on Home.
 class InterestField extends StatefulWidget {
   final Store store;
   const InterestField({super.key, required this.store});
@@ -284,33 +285,54 @@ class InterestField extends StatefulWidget {
 }
 
 class _InterestFieldState extends State<InterestField> {
-  late final _c = TextEditingController(text: widget.store.interestText);
-  late final FocusNode _focus = FocusNode()..addListener(() => _focus.hasFocus ? null : _save());
+  final _c = TextEditingController();
 
-  void _save() {
-    if (_c.text.trim() != widget.store.interestText) widget.store.interestText = _c.text;
+  void _add() {
+    final s = widget.store;
+    final have = s.customInterests.map((x) => x.toLowerCase()).toSet();
+    final add = [for (final t in _c.text.split(',')) if (t.trim().isNotEmpty && have.add(t.trim().toLowerCase())) t.trim()];
+    if (add.isNotEmpty) s.customInterests = [...s.customInterests, ...add];
+    _c.clear();
+    setState(() {});
   }
 
   @override
   void dispose() {
-    _focus.dispose();
     _c.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => TextField(
+  Widget build(BuildContext context) {
+    final s = widget.store;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      TextField(
         controller: _c,
-        focusNode: _focus,
         textInputAction: TextInputAction.done,
-        onSubmitted: (_) => _save(),
-        decoration: const InputDecoration(
-          labelText: 'Or describe what you like',
-          hintText: 'e.g. futebol, cooking, gaming, comedy, travel',
-          prefixIcon: Icon(Icons.edit_note),
-          border: OutlineInputBorder(),
+        onSubmitted: (_) => _add(),
+        decoration: InputDecoration(
+          labelText: 'Add your own interests',
+          hintText: 'anything: memes, anime, Benfica, true crime…',
+          prefixIcon: const Icon(Icons.edit_note),
+          suffixIcon: IconButton(tooltip: 'Add', icon: const Icon(Icons.add), onPressed: _add),
+          border: const OutlineInputBorder(),
         ),
-      );
+      ),
+      if (s.customInterests.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final t in s.customInterests)
+            InputChip(
+              label: Text(t),
+              onDeleted: () {
+                s.customInterests = s.customInterests.where((x) => x != t).toList();
+                setState(() {});
+              },
+            ),
+        ]),
+      ],
+    ]);
+  }
 }
 
 class _Header extends StatelessWidget {

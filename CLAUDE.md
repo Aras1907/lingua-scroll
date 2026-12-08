@@ -78,6 +78,7 @@ tools/
   discover_creators.py finds European Portuguese YouTube creators (seeds + searches) and keeps those whose speech
                        scores Portugal over Brazil ("estou a fazer" vs "estou fazendo", fixe/né...) → creators.txt
   tv_queries.txt       searches for official pt-PT TV/kids (dubbed cartoons)/streamer channels → tv.txt (reviewed by hand)
+  more_queries.txt     2nd creator search (memes, gaming, streamers, reactions, niches): QUERIES=tools/more_queries.txt
   tv.txt               those channels: allowed like creators, topic "TV & Cartoons"
   fetch_creators.sh    more videos (1–20 min) + Shorts per verified creator, pt-orig captions: < tools/creators.txt
   creators.txt         verified creators (channel ids); build_catalog allows them with auto subtitles, topic "Creators"

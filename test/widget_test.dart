@@ -96,6 +96,10 @@ void main() {
     expect(interestWords('Football, cooking').hasMatch(fold('Receitas fáceis de bacalhau')), isTrue);
     expect(interestWords('football').hasMatch(fold('Benfica vs Porto: análise do jogo de futebol')), isTrue);
     expect(interestWords('').hasMatch('anything'), isFalse);
+    expect(interestWords('anime').hasMatch(fold('Autocaravana em La Manga')), isFalse);
+    expect(interestWords('rap').hasMatch(fold('uma rapariga gira')), isFalse);
+    expect(interestWords('rap').hasMatch(fold('Rap tuga: entrevista')), isTrue);
+    expect(interestWords('memes').hasMatch(fold('Os melhores memes tugas')), isTrue);
   });
   test('cloud sync merge: later review wins, deletions spread, remote file paths are never trusted', () {
     final t0 = DateTime.utc(2026, 1, 1);

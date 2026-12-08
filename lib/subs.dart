@@ -166,21 +166,30 @@ class _Section extends StatelessWidget {
       Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 6), child: Text(t, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)));
 }
 
-Future<void> openCreators(BuildContext context, Store store) =>
-    Navigator.push(context, MaterialPageRoute(builder: (_) => CreatorsPage(store: store)));
+/// [query]: start with this search (e.g. from a custom interest with nothing in the catalog yet).
+Future<void> openCreators(BuildContext context, Store store, {String? query}) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => CreatorsPage(store: store, query: query)));
 
 /// Find and manage creators: the ones you follow, search (bundled + YouTube), and TikTok by @handle or link.
 /// Also reachable from You → Creators.
 class CreatorsPage extends StatefulWidget {
   final Store store;
-  const CreatorsPage({super.key, required this.store});
+  final String? query;
+  const CreatorsPage({super.key, required this.store, this.query});
   @override
   State<CreatorsPage> createState() => _CreatorsPageState();
 }
 
 class _CreatorsPageState extends State<CreatorsPage> {
-  final _q = TextEditingController();
+  late final _q = TextEditingController(text: widget.query);
   List<Creator>? _online;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.query != null) _search();
+  }
+
   bool _busy = false;
   String? _error;
   Store get store => widget.store;

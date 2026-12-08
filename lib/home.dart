@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'data.dart';
 import 'live.dart';
 import 'shorts.dart';
+import 'subs.dart';
 import 'watch.dart';
 import 'widgets.dart';
 
@@ -32,13 +33,21 @@ class _HomePageState extends State<HomePage> {
       'All' => diversify(long.toList()),
       'Easy' => diversify(long.where((v) => v.level == 'Easy').toList()),
       'Watched' => store.history.map(store.byId).whereType<Video>().where((v) => !v.short).toList(),
+      final t when store.customInterests.contains(t) && !store.topics.contains(t) => () {
+          final words = interestWords(t);
+          return diversify(long.where((v) => words.hasMatch(fold('${v.title} ${v.channel} ${v.topics.join(' ')}'))).toList());
+        }(),
       final t => diversify(long.where((v) => v.topics.contains(t)).toList()),
     };
   }
 
   @override
   Widget build(BuildContext context) {
-    final chips = [if (store.recommend) 'For you', 'All', 'Easy', ...store.topics.where((t) => store.interests.contains(t)), ...store.topics.where((t) => !store.interests.contains(t))];
+    final chips = {
+      if (store.recommend) 'For you', 'All', 'Easy',
+      ...store.customInterests, // the user's own interests, any keyword
+      ...store.topics.where((t) => store.interests.contains(t)), ...store.topics.where((t) => !store.interests.contains(t)),
+    }.toList();
     final active = _chip ?? chips.first;
     final items = feed;
     final shorts = _shelf ??= store.shortsFeed().take(12).toList();
@@ -88,7 +97,20 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
       if (items.isEmpty)
-        const SliverFillRemaining(hasScrollBody: false, child: Center(child: Text('Nothing here yet')))
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(store.customInterests.contains(active) ? 'Nothing about "$active" in the app yet' : 'Nothing here yet'),
+              if (store.customInterests.contains(active))
+                TextButton.icon(
+                  onPressed: () => openCreators(context, store, query: '$active tuga').then((_) => setState(() {})),
+                  icon: const Icon(Icons.person_search),
+                  label: const Text('Find Portuguese creators for it'),
+                ),
+            ]),
+          ),
+        )
       else
         SliverList.builder(
           itemCount: items.length + (shorts.isEmpty ? 0 : 1),

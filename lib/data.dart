@@ -360,6 +360,10 @@ class Store extends ChangeNotifier {
   String get interestText => _p.getString('interestText') ?? '';
   set interestText(String v) => _set(() => _p.setString('interestText', v.trim()));
 
+  /// The user's own interests: any genre or keyword ("memes", "anime", "Benfica"), kept comma-separated in [interestText].
+  List<String> get customInterests => [for (final s in interestText.split(',')) if (s.trim().isNotEmpty) s.trim()];
+  set customInterests(List<String> v) => interestText = v.join(', ');
+
   bool get recommend => _p.getBool('recommend') ?? true;
   set recommend(bool v) => _set(() => _p.setBool('recommend', v));
 
@@ -555,15 +559,19 @@ const _synonyms = {
   'sport': 'desporto', 'sports': 'desporto', 'kids': 'criancas|desenhos|infantil', 'cartoons': 'desenhos|animacao', 'money': 'dinheiro|financas|investir',
   'business': 'negocio|empresa', 'books': 'livro', 'movies': 'filme|cinema', 'series': 'serie', 'nature': 'natureza', 'animals': 'animais|animal',
   'religion': 'fe|igreja|deus', 'health': 'saude', 'psychology': 'psicologia', 'love': 'amor', 'family': 'familia', 'house': 'casa', 'home': 'casa',
+  'memes': 'meme|humor|piada|engracad', 'meme': 'meme|humor|piada', 'anime': 'anime', 'react': 'reage|reacao|react',
+  'pranks': 'partida|apanhados', 'challenge': 'desafio', 'tiktok': 'tiktok|shorts', 'rap': 'rap|hip hop',
   'streamer': 'stream|live|twitch', 'streaming': 'stream|live|twitch', 'podcast': 'podcast|conversa|entrevista', 'vlog': 'vlog|dia',
 };
 
 /// One regex for the user's free-text interests; never matches when empty.
 RegExp interestWords(String text) {
-  final parts = <String>{
+  final words = <String>{
     for (final w in fold(text).split(RegExp(r'[^a-z0-9]+')))
-      if (w.length >= 3) ...[RegExp.escape(w), ?_synonyms[w]],
+      if (w.length >= 3) ...[w, ...?_synonyms[w]?.split('|')],
   };
+  // from the start of a word ("receita" finds "receitas"); short ones whole ("rap" isn't "rapariga")
+  final parts = [for (final w in words) w.length < 4 ? '\\b${RegExp.escape(w)}\\b' : '\\b${RegExp.escape(w)}'];
   return parts.isEmpty ? RegExp(r'(?!)') : RegExp(parts.join('|'));
 }
 

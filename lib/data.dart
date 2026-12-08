@@ -103,7 +103,7 @@ class Cue {
   /// Lines without measured timing are spread over the line by word length.
   late final List<int> wordStarts = () {
     final words = [for (final (t, w) in tokenize(text)) if (w) t];
-    if (_offsets case final o? when o.length == words.length) return [for (final x in o) start + x];
+    if (_offsets case final o? when o.length == words.length) return visibleStarts([for (final x in o) start + x], start, end);
     final total = words.fold(0, (n, w) => n + w.length + 1);
     final out = <int>[];
     var acc = 0;
@@ -124,6 +124,20 @@ class Cue {
     }
     return i;
   }
+}
+
+/// Measured word starts can share a time or be a few ms apart (fast speech, ASR rounding): such words were never
+/// highlighted. Keeps the order and gives every word at least ~140 ms (less only when the line is too short).
+List<int> visibleStarts(List<int> s, int start, int end) {
+  final n = s.length, gap = min(140, (end - start) ~/ (n + 1));
+  final out = [...s];
+  for (var i = 0; i < n; i++) {
+    out[i] = max(out[i], i == 0 ? start : out[i - 1] + gap);
+  }
+  for (var i = n - 1; i >= 0; i--) {
+    out[i] = min(out[i], (i == n - 1 ? end : out[i + 1]) - gap);
+  }
+  return out;
 }
 
 final _token = RegExp(r"[A-Za-zÀ-ÖØ-öø-ÿ]+(?:-[A-Za-zÀ-ÖØ-öø-ÿ]+)*");
@@ -522,7 +536,7 @@ class Store extends ChangeNotifier {
     }
     final seen = history.toSet();
     final subs = {for (final c in subscriptions) c.id};
-    final words = interestWords(interestText);
+    final words = interestWords(interestText, dict);
     return (Video v) =>
         v.topics.fold(0.0, (a, t) => a + (topicW[t] ?? 0)) +
         (chanW[v.channel] ?? 0) +
@@ -573,11 +587,22 @@ const _synonyms = {
   'streamer': 'stream|live|twitch', 'streaming': 'stream|live|twitch', 'podcast': 'podcast|conversa|entrevista', 'vlog': 'vlog|dia',
 };
 
-/// One regex for the user's free-text interests; never matches when empty.
-RegExp interestWords(String text) {
+/// Portuguese words for the same idea as an interest: known synonyms, then the dictionary's words whose
+/// meaning is that English word ("cooking" → cozinha, receita, cozinhar). Folded (no accents).
+List<String> relatedTerms(String interest, [Dictionary? dict]) {
+  final out = <String>{};
+  for (final w in fold(interest).split(RegExp(r'[^a-z0-9]+')).where((w) => w.length >= 3)) {
+    out.addAll(_synonyms[w]?.split('|') ?? const []);
+    out.addAll((dict?.wordsMeaning(w) ?? const []).take(3).map(fold));
+  }
+  return (out..removeAll(fold(interest).split(RegExp(r'[^a-z0-9]+')))).where((w) => w.length >= 3).toList();
+}
+
+/// One regex for the user's free-text interests and similar ideas; never matches when empty.
+RegExp interestWords(String text, [Dictionary? dict]) {
   final words = <String>{
     for (final w in fold(text).split(RegExp(r'[^a-z0-9]+')))
-      if (w.length >= 3) ...[w, ...?_synonyms[w]?.split('|')],
+      if (w.length >= 3) ...[w, ...relatedTerms(w, dict)],
   };
   // from the start of a word ("receita" finds "receitas"); short ones whole ("rap" isn't "rapariga")
   final parts = [for (final w in words) w.length < 4 ? '\\b${RegExp.escape(w)}\\b' : '\\b${RegExp.escape(w)}'];

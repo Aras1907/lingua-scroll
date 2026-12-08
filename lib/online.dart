@@ -175,7 +175,13 @@ class Online {
       return [
         for (final c in cc.captions)
           if (c.text.trim().isNotEmpty)
-            Cue(c.offset.inMilliseconds, c.end.inMilliseconds, c.text.replaceAll('\n', ' ').trim()),
+            Cue(c.offset.inMilliseconds, c.end.inMilliseconds, c.text.replaceAll('\n', ' ').trim(), [
+              // speech-recognition tracks time every word; Cue ignores these when they don't match its words
+              if (c.parts.length > 1)
+                for (final p in c.parts)
+                  for (final (_, w) in tokenize(p.text))
+                    if (w) p.offset.inMilliseconds,
+            ]),
       ];
     } catch (_) {
       return const [];
@@ -257,9 +263,10 @@ class PtSearch {
       ];
 
   /// European Portuguese results for [q], as each one passes the check: [Video]s and [Creator]s.
-  static Stream<Object> run(Store store, String q, {void Function(int done, int total)? progress}) async* {
+  /// [related]: similar ideas (Portuguese words) searched as well.
+  static Stream<Object> run(Store store, String q, {List<String> related = const [], void Function(int done, int total)? progress}) async* {
     // YouTube's Portuguese results are mostly Brazilian even with Portugal as region; these variants surface Portugal.
-    final vq = [q, '$q tuga', '$q portugal', '$q português de portugal'];
+    final vq = [q, '$q tuga', '$q portugal', '$q português de portugal', for (final r in related) '$r tuga'];
     final found = await Future.wait([for (final x in vq) videos(x), channels(q), channels('$q tuga')]);
     final seen = <String>{};
     final vids = found.take(vq.length).expand((l) => l).cast<Video>().toList();
@@ -270,7 +277,7 @@ class PtSearch {
         if (fresh(c.id)) c,
       for (final v in vids)
         if (v.cid != null && v.duration > 0 && store.ptChannels[v.cid] != false && seen.add(v.id)) v,
-    ].take(80).toList();
+    ].take(80 + 15 * related.length).toList();
     var done = 0;
     progress?.call(0, items.length);
     // 4 checks at a time; results come out in the order they finish

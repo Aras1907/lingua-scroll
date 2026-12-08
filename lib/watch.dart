@@ -31,6 +31,9 @@ mixin CaptionSync<T extends StatefulWidget> on State<T> {
   bool get isPlaying;
 
   void onPosition(int ms) {
+    // Reports arrive a little late; jumping back to them made the highlight flicker back and skip short words.
+    final predicted = _baseMs + (_clock.elapsedMilliseconds * rate).round();
+    if (_tick != null && ms <= predicted && predicted - ms < 250) return;
     _baseMs = ms;
     _clock.reset();
     _apply(ms);

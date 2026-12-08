@@ -37,7 +37,7 @@ class _HomePageState extends State<HomePage> {
       'Easy' => diversify(long.where((v) => v.level == 'Easy').toList()),
       'Watched' => store.history.map(store.byId).whereType<Video>().where((v) => !v.short).toList(),
       final t when store.customInterests.contains(t) && !store.topics.contains(t) => () {
-          final words = interestWords(t);
+          final words = interestWords(t, store.dict);
           return diversify(long.where((v) => words.hasMatch(fold('${v.title} ${v.channel} ${v.topics.join(' ')}'))).toList());
         }(),
       final t => diversify(long.where((v) => v.topics.contains(t)).toList()),
@@ -99,20 +99,16 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
-      if (items.isEmpty)
-        SliverFillRemaining(
+      if (store.customInterests.contains(active) && !store.topics.contains(active)) ...[
+        // the user's own interest: what the app has, then the same search as Home's, for it and similar ideas
+        SliverList.builder(itemCount: items.length, itemBuilder: (_, i) => VideoCard(video: items[i], onTap: () => openVideo(context, store, items[i]).then((_) => setState(() {})))),
+        SliverToBoxAdapter(
+          child: _Results(store, active, const [], related: relatedTerms(active, store.dict).take(3).toList(), embedded: true, key: ValueKey(active)),
+        ),
+      ] else if (items.isEmpty)
+        const SliverFillRemaining(
           hasScrollBody: false,
-          child: Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(store.customInterests.contains(active) ? 'Nothing about "$active" in the app yet' : 'Nothing here yet'),
-              if (store.customInterests.contains(active))
-                TextButton.icon(
-                  onPressed: () => openCreators(context, store, query: '$active tuga').then((_) => setState(() {})),
-                  icon: const Icon(Icons.person_search),
-                  label: const Text('Find Portuguese creators for it'),
-                ),
-            ]),
-          ),
+          child: Center(child: Text('Nothing here yet')),
         )
       else
         SliverList.builder(
@@ -224,13 +220,16 @@ class _Results extends StatefulWidget {
   final Store store;
   final String query;
   final List<Video> local;
-  const _Results(this.store, this.query, this.local);
+  final List<String> related; // similar ideas searched too (interest chips)
+  final bool embedded; // inside Home's own scroll view
+  const _Results(this.store, this.query, this.local, {this.related = const [], this.embedded = false, super.key});
 
   @override
   State<_Results> createState() => _ResultsState();
 }
 
 class _ResultsState extends State<_Results> {
+  static final _cache = <String, List<Object>>{}; // finished searches, this session
   final _found = <Object>[];
   var _done = 0, _total = -1;
   StreamSubscription<Object>? _sub;
@@ -239,7 +238,13 @@ class _ResultsState extends State<_Results> {
   void initState() {
     super.initState();
     if (widget.query.isEmpty) return;
-    _sub = PtSearch.run(widget.store, widget.query, progress: (d, t) {
+    if (_cache[widget.query] case final c?) {
+      _found.addAll(c);
+      _done = _total = 0;
+      return;
+    }
+    _sub = PtSearch.run(widget.store, widget.query, related: widget.related, progress: (d, t) {
+      if (d == t && _found.isNotEmpty) _cache[widget.query] = _found;
       if (mounted) {
         setState(() {
           _done = d;
@@ -262,8 +267,9 @@ class _ResultsState extends State<_Results> {
     final store = widget.store, cs = Theme.of(context).colorScheme;
     final checking = _total < 0 || _done < _total;
     final creators = _found.whereType<Creator>().toList(), videos = _found.whereType<Video>().toList();
+    final embedded = widget.embedded;
     Widget head(String t) => Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)));
-    return ListView(children: [
+    return ListView(shrinkWrap: embedded, physics: embedded ? const NeverScrollableScrollPhysics() : null, padding: embedded ? EdgeInsets.zero : null, children: [
       if (widget.local.isNotEmpty) ...[
         head('In LinguaScroll (subtitled)'),
         for (final v in widget.local) VideoRow(video: v, onTap: () => openVideo(context, store, v)),

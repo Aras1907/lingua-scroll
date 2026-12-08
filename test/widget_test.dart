@@ -177,4 +177,22 @@ void main() {
     expect(PtSearch.verdict(p2, b2), false);
     expect(PtSearch.verdict(0, 1), null); // English or silent: unknown, not remembered
   });
+
+  test('every word gets time to be highlighted', () {
+    // two words at the same time and a last word at the very end of the line
+    final c = Cue(1000, 3000, 'Tem batata não é', [0, 300, 300, 1990]);
+    final ws = c.wordStarts;
+    for (var i = 0; i < ws.length; i++) {
+      expect(c.wordAt(ws[i]), i);
+      expect((i + 1 < ws.length ? ws[i + 1] : c.end) - ws[i], greaterThanOrEqualTo(140));
+    }
+    expect(ws.first, 1000);
+    expect(visibleStarts([0, 0, 0], 0, 100), [0, 25, 50]); // short line: smaller gap, still in order
+  });
+
+  test('interests reach similar ideas', () {
+    expect(relatedTerms('cooking'), containsAll(['cozinha', 'receita']));
+    expect(relatedTerms('Benfica'), isEmpty);
+    expect(interestWords('memes').hasMatch('o melhor humor tuga'), true);
+  });
 }

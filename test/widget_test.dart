@@ -130,4 +130,38 @@ void main() {
     expect(qs.where((q) => q.cloze), isNotEmpty);
     expect(buildQuiz(pool.take(3).toList(), Random(1)), isEmpty);
   });
+
+  test('typed answers: hints fix the first wrong letter, typos, missing words and synonyms are caught', () {
+    // first wrong letter corrected, the rest dropped; all right so far → one more letter
+    expect(hintFor('ba', ['bom']), 'bo'); // the "a" becomes "o", nothing after it
+    expect(hintFor('cxyz', ['casa']), 'ca');
+    expect(hintFor('cas', ['casa']), 'casa');
+    expect(hintFor('', ['casa']), 'c');
+    expect(hintFor('li', ['bonito', 'lindo']), 'lin'); // aims at the closest accepted answer
+    expect(hintFor('esta', ['está']), 'está'); // missing accents aren't "wrong"; the hint shows them
+
+    Verdict v(String t, List<String> a, [List<String> syn = const []]) => checkTyped(t, a, synonyms: syn).verdict;
+    expect(v('Casa!', ['casa']), Verdict.correct);
+    expect(v('a casa', ['casa']), Verdict.correct);
+    expect(v('esta', ['está']), Verdict.accent);
+    expect(v('obrigdo', ['obrigado']), Verdict.typo);
+    expect(v('gato', ['pato']), Verdict.typo);
+    expect(v('mau', ['bom']), Verdict.wrong);
+    expect(v('mar', ['mal']), Verdict.wrong); // short words need the exact spelling
+    expect(v('bom dia', ['bom dia amigo']), Verdict.missingWord);
+    expect(v('lindo', ['bonito'], ['lindo', 'giro']), Verdict.synonym);
+    expect(v('', ['casa']), Verdict.wrong);
+
+    final w = SavedWord(
+        word: 'falou', meaning: 'third-person singular preterite indicative of falar; "he spoke" · falar: to speak, talk', context: '', lemma: 'falar', altPt: ['disse']);
+    expect(englishAnswers(w, Dictionary({})), ['to speak', 'talk']);
+    expect(portugueseAnswers(w), ['falou', 'falar', 'disse']);
+    expect(SavedWord.fromJson(w.toJson()).altPt, ['disse']);
+    final d = Dictionary({
+      'conversar': {'e': [{'p': 'verb', 'g': ['to talk, chat']}]},
+      'falei': {'e': [{'p': 'verb', 'g': ['first-person of falar'], 'l': 'falar'}]},
+      'papear': {'e': [{'p': 'verb', 'g': ['to talk'], 't': ['Brazil']}]},
+    });
+    expect(synonymsFor(w, d), ['conversar']); // no inflected forms, no Brazil-only words
+  });
 }

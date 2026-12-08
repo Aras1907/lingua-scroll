@@ -239,3 +239,368 @@ class _QuizPageState extends State<QuizPage> {
     ]);
   }
 }
+
+// ---- typed flashcards: see the English, type the Portuguese (hints); Portuguese → English is check-only ----
+
+enum Verdict { correct, accent, typo, missingWord, synonym, wrong }
+
+/// Lowercase, no punctuation, no leading article.
+String normAnswer(String s) => s
+    .toLowerCase()
+    .replaceAll(RegExp(r'[^\p{L}\p{N}\s-]', unicode: true), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim()
+    .replaceFirst(RegExp(r'^(o|a|os|as|um|uma) '), '');
+
+int _lev(String a, String b) {
+  var prev = List<int>.generate(b.length + 1, (j) => j);
+  for (var i = 1; i <= a.length; i++) {
+    final cur = [i, ...List.filled(b.length, 0)];
+    for (var j = 1; j <= b.length; j++) {
+      cur[j] = min(min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/// Checks a typed Portuguese answer: exact, right but for accents, a small typo (1 letter up to 6 letters, 2 above),
+/// one word missing from a longer answer, or another word with the same meaning ([synonyms], accepted too).
+({Verdict verdict, String answer}) checkTyped(String typed, List<String> answers, {List<String> synonyms = const []}) {
+  final t = normAnswer(typed);
+  if (t.isEmpty || answers.isEmpty) return (verdict: Verdict.wrong, answer: answers.firstOrNull ?? '');
+  final norm = [for (final a in answers) normAnswer(a)];
+  for (var i = 0; i < answers.length; i++) {
+    if (norm[i] == t) return (verdict: Verdict.correct, answer: answers[i]);
+  }
+  for (var i = 0; i < answers.length; i++) {
+    if (fold(norm[i]) == fold(t)) return (verdict: Verdict.accent, answer: answers[i]);
+  }
+  for (final s in synonyms) {
+    if (fold(normAnswer(s)) == fold(t)) return (verdict: Verdict.synonym, answer: s);
+  }
+  final ft = fold(t);
+  for (var i = 0; i < answers.length; i++) {
+    final n = fold(norm[i]);
+    final allowed = n.length <= 3 ? 0 : n.length <= 6 ? 1 : 2;
+    if (_lev(n, ft) <= allowed) return (verdict: Verdict.typo, answer: answers[i]);
+    final aw = n.split(' '), tw = ft.split(' ');
+    if (aw.length >= 2 && tw.length == aw.length - 1 && tw.every((w) => aw.any((x) => _lev(x, w) <= (x.length > 4 ? 1 : 0)))) {
+      return (verdict: Verdict.missingWord, answer: answers[i]);
+    }
+  }
+  return (verdict: Verdict.wrong, answer: answers.first);
+}
+
+/// Hint: keep what's typed up to the first wrong letter, put the right letter there and drop the rest; if all of it
+/// is right, add the next letter. Aims at the accepted answer closest to what was typed (missing accents aren't wrong).
+String hintFor(String typed, List<String> answers) {
+  int ok(String a) {
+    var i = 0;
+    while (i < typed.length && i < a.length && fold(typed[i]) == fold(a[i])) {
+      i++;
+    }
+    return i;
+  }
+
+  final a = answers.map((a) => a.trim()).reduce((x, y) => ok(y) > ok(x) ? y : x);
+  return a.substring(0, min(a.length, ok(a) + 1));
+}
+
+final _grammar = RegExp(r'\b(of|person|singular|plural|feminine|masculine|indicative|subjunctive|participle|imperative|gerund|inflection|form|tense)\b');
+
+/// English meanings of a saved word: the dictionary meaning, then the saved meaning split into its parts.
+List<String> englishAnswers(SavedWord w, Dictionary d) {
+  final out = <String>[];
+  void add(String s) {
+    s = s.replaceAll(RegExp(r'\([^)]*\)|"[^"]*"'), '').trim();
+    if (s.isNotEmpty && s.length <= 40 && !_grammar.hasMatch(s) && !out.contains(s)) out.add(s);
+  }
+
+  quizMeaning(d, w.word)?.split(RegExp(r'[,;/]')).forEach(add);
+  for (final part in w.meaning.split(' · ')) {
+    part.replaceFirst(RegExp(r'^[^:]{1,30}: '), '').split(RegExp(r'[,;/]')).forEach(add);
+  }
+  return out;
+}
+
+/// The word as saved, its dictionary form, and the user's own alternatives. Hints aim at these.
+List<String> portugueseAnswers(SavedWord w) => {w.word, if (w.lemma != null) w.lemma!, ...w.altPt}.toList();
+
+/// Other Portuguese words with one of the card's English meanings: accepted, with a note naming the word from the video.
+List<String> synonymsFor(SavedWord w, Dictionary d) {
+  final own = portugueseAnswers(w).map(fold).toSet();
+  return {for (final e in englishAnswers(w, d)) ...d.wordsMeaning(e)}.where((s) => !own.contains(fold(s))).toList();
+}
+
+class TypeQuizPage extends StatefulWidget {
+  final Store store;
+  const TypeQuizPage({super.key, required this.store});
+
+  @override
+  State<TypeQuizPage> createState() => _TypeQuizPageState();
+}
+
+class _TypeQuizPageState extends State<TypeQuizPage> {
+  Store get store => widget.store;
+  /// false (default): see the English, type the Portuguese. true: see the Portuguese, think of the English, check.
+  bool toEnglish = false;
+  late List<SavedWord> queue = _queue();
+  int i = 0, hints = 0, right = 0;
+  final input = TextEditingController();
+  final focus = FocusNode();
+  ({Verdict verdict, String answer})? result;
+  bool revealed = false, checked = false;
+
+  /// Due words first; only words with an English meaning to show or check.
+  List<SavedWord> _queue() {
+    final due = store.due.toSet();
+    final ok = store.words.where((w) => englishAnswers(w, store.dict).isNotEmpty).toList()..shuffle();
+    return (ok..sort((a, b) => (due.contains(b) ? 1 : 0) - (due.contains(a) ? 1 : 0))).take(20).toList();
+  }
+
+  SavedWord get w => queue[i];
+
+  @override
+  void dispose() {
+    input.dispose();
+    focus.dispose();
+    super.dispose();
+  }
+
+  void _flip() => setState(() {
+        toEnglish = !toEnglish;
+        queue = _queue();
+        i = right = 0;
+        _reset();
+      });
+
+  void _reset() {
+    hints = 0;
+    result = null;
+    revealed = checked = false;
+    input.clear();
+    // the field was disabled while showing the result; give the keyboard back for the next card
+    if (!toEnglish) WidgetsBinding.instance.addPostFrameCallback((_) => focus.requestFocus());
+  }
+
+  void _next() => setState(() {
+        i++;
+        _reset();
+      });
+
+  void _hint() {
+    final answers = portugueseAnswers(w);
+    final h = hintFor(input.text, answers);
+    hints++;
+    input.value = TextEditingValue(text: h, selection: TextSelection.collapsed(offset: h.length));
+    if (answers.any((a) => normAnswer(a) == normAnswer(h))) return _finish(revealed: true);
+    setState(() {});
+  }
+
+  void _check() => input.text.trim().isEmpty ? _hint() : _finish();
+
+  void _finish({bool revealed = false}) {
+    final r = revealed
+        ? (verdict: Verdict.wrong, answer: w.word)
+        : checkTyped(input.text, portugueseAnswers(w), synonyms: synonymsFor(w, store.dict));
+    setState(() {
+      result = r;
+      this.revealed = revealed;
+    });
+    _grade(r.verdict != Verdict.wrong, clean: hints == 0 && const {Verdict.correct, Verdict.accent, Verdict.synonym}.contains(r.verdict));
+  }
+
+  /// Spaced repetition: a miss sends the word back to review; a right answer counts only when the word was due.
+  void _grade(bool good, {required bool clean}) {
+    if (good) right++;
+    if (!good) {
+      w.review(0);
+    } else if (!w.due.isAfter(DateTime.now())) {
+      w.review(clean ? 2 : 1);
+    }
+    store.persistWords();
+  }
+
+  void _addAlt(String a) {
+    a = a.trim();
+    if (a.isEmpty || portugueseAnswers(w).any((x) => normAnswer(x) == normAnswer(a))) return;
+    w.altPt.add(a);
+    store.persistWords();
+  }
+
+  /// "My answer was right too": accept it from now on and count this card as right.
+  void _acceptMine() {
+    _addAlt(input.text);
+    setState(() {
+      right++;
+      result = (verdict: Verdict.correct, answer: input.text.trim());
+    });
+  }
+
+  Future<void> _addAltDialog() async {
+    final c = TextEditingController();
+    final a = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Also accept for "${w.word}"'),
+        content: TextField(controller: c, autofocus: true, onSubmitted: (v) => Navigator.pop(ctx, v)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Add')),
+        ],
+      ),
+    );
+    if (a != null) setState(() => _addAlt(a));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Flashcards'),
+        actions: [
+          TextButton.icon(onPressed: _flip, icon: const Icon(Icons.swap_horiz), label: Text(toEnglish ? 'PT → EN' : 'EN → PT')),
+        ],
+      ),
+      body: queue.isEmpty
+          ? const Center(child: Padding(padding: EdgeInsets.all(32), child: Text('Save some words first.', textAlign: TextAlign.center)))
+          : i >= queue.length
+              ? _done(cs)
+              : ListView(padding: const EdgeInsets.all(20), children: [
+                  LinearProgressIndicator(value: i / queue.length),
+                  const SizedBox(height: 24),
+                  ...(toEnglish ? _checkCard(cs) : _typeCard(cs)),
+                ]),
+    );
+  }
+
+  Widget _done(ColorScheme cs) => Center(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.emoji_events, size: 72, color: cs.primary),
+          const SizedBox(height: 12),
+          Text('$right / ${queue.length} right', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+        ]),
+      );
+
+  /// Portuguese → English: no typing; think of the meaning, check, and say whether you knew it.
+  List<Widget> _checkCard(ColorScheme cs) => [
+        Text('What does it mean in English?', style: TextStyle(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 8),
+        Row(children: [
+          Flexible(child: Text(w.word, style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w800))),
+          IconButton(tooltip: 'Listen', onPressed: () => speak(w.word), icon: const Icon(Icons.volume_up)),
+        ]),
+        Text('"${w.context}"', style: TextStyle(fontStyle: FontStyle.italic, color: cs.onSurfaceVariant)),
+        const SizedBox(height: 24),
+        if (!checked)
+          FilledButton(onPressed: () => setState(() => checked = true), child: const Text('Check'))
+        else ...[
+          Text(englishAnswers(w, store.dict).join(' · '), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          if (w.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('💡 ${w.note}')),
+          const SizedBox(height: 20),
+          Wrap(spacing: 8, children: [
+            FilledButton(
+              onPressed: () {
+                _grade(true, clean: true);
+                _next();
+              },
+              child: const Text('I knew it'),
+            ),
+            OutlinedButton(
+              onPressed: () {
+                _grade(false, clean: false);
+                _next();
+              },
+              child: const Text('Not yet'),
+            ),
+          ]),
+        ],
+      ];
+
+  /// English → Portuguese: type the word, with letter-by-letter hints.
+  List<Widget> _typeCard(ColorScheme cs) {
+    final r = result;
+    final gap = blank(w.context, w.word);
+    final answers = portugueseAnswers(w);
+    return [
+      Text('Type it in Portuguese', style: TextStyle(color: cs.onSurfaceVariant)),
+      const SizedBox(height: 8),
+      Text(englishAnswers(w, store.dict).first, style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+      if (gap != null) Text('"$gap"', style: TextStyle(fontStyle: FontStyle.italic, color: cs.onSurfaceVariant)),
+      const SizedBox(height: 20),
+      TextField(
+        controller: input,
+        focusNode: focus,
+        autofocus: true,
+        enabled: r == null,
+        autocorrect: false,
+        enableSuggestions: false,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _check(),
+        decoration: const InputDecoration(border: OutlineInputBorder(), hintText: 'em português'),
+      ),
+      const SizedBox(height: 12),
+      if (r == null)
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton(onPressed: _check, child: const Text('Check')),
+          OutlinedButton.icon(onPressed: _hint, icon: const Icon(Icons.lightbulb_outline), label: Text(hints == 0 ? 'Hint' : 'More hint')),
+          TextButton(
+            onPressed: () {
+              input.text = w.word;
+              _finish(revealed: true);
+            },
+            child: const Text('Show answer'),
+          ),
+        ])
+      else ...[
+        Text(
+          switch (r.verdict) {
+            Verdict.correct => 'Certo! ✓${hints > 0 ? ' (with $hints hint${hints == 1 ? '' : 's'})' : ''}',
+            Verdict.accent => 'Right, mind the accents: ${r.answer}',
+            Verdict.synonym => 'Also right ✓ In the video: "${w.word}"',
+            Verdict.typo => 'Almost: small typo. It\'s "${r.answer}"',
+            Verdict.missingWord => 'Almost: a word is missing. It\'s "${r.answer}"',
+            Verdict.wrong => 'Answer: ${w.word}',
+          },
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: r.verdict == Verdict.wrong
+                ? cs.error
+                : const {Verdict.correct, Verdict.synonym}.contains(r.verdict)
+                    ? Colors.green
+                    : Colors.orange,
+          ),
+        ),
+        if (gap != null) Text('"${w.context}"', style: TextStyle(fontStyle: FontStyle.italic, color: cs.onSurfaceVariant)),
+        const SizedBox(height: 12),
+        Text('Accepted answers', style: TextStyle(color: cs.onSurfaceVariant)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final a in answers)
+            w.altPt.contains(a)
+                ? InputChip(
+                    label: Text(a),
+                    onDeleted: () {
+                      w.altPt.remove(a);
+                      store.persistWords();
+                      setState(() {});
+                    },
+                  )
+                : Chip(label: Text(a)),
+          ActionChip(avatar: const Icon(Icons.add, size: 18), label: const Text('Add alternative'), onPressed: _addAltDialog),
+        ]),
+        const SizedBox(height: 16),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton(onPressed: _next, child: Text(i + 1 < queue.length ? 'Next' : 'See score')),
+          if (r.verdict == Verdict.wrong && !revealed && input.text.trim().isNotEmpty)
+            OutlinedButton(onPressed: _acceptMine, child: Text('"${input.text.trim()}" is right too')),
+        ]),
+      ],
+    ];
+  }
+}

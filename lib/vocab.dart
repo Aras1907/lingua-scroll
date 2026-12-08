@@ -74,12 +74,16 @@ class _VocabPageState extends State<VocabPage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Row(children: [Icon(Icons.quiz_outlined), SizedBox(width: 8), Text('Flashcard test', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))]),
             const SizedBox(height: 4),
-            const Text('10 quick questions: what a word means, or which word fits the sentence.'),
+            const Text('Pick the meaning or the word that fits, or see the English and type the Portuguese, with hints.'),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
               FilledButton.tonal(
                 onPressed: store.words.length < 4 ? null : () => openQuiz(context, store, 'Test: my words', Future.value(savedQuizWords(store))),
                 child: const Text('My words'),
+              ),
+              FilledButton.tonal(
+                onPressed: store.words.isEmpty ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => TypeQuizPage(store: store))),
+                child: const Text('Type the answer'),
               ),
               FilledButton.tonal(
                 onPressed: () => openQuiz(context, store, 'Test: words from my videos', contentQuizWords(store, quizVideoIds(store))),

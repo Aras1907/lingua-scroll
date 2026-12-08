@@ -61,7 +61,8 @@ lib/
   online.dart      Online: live YouTube (youtube_explode_dart: search, uploads, captions) + TikTok creator embed page
   live.dart        Live TV: liveChannels, liveVideoId() (channel /live page), LiveWatchPage reads YouTube's caption DOM from
                    the same-origin player iframe; fallback = LiveAsrService (Kotlin: AudioPlaybackCapture → SpeechRecognizer)
-  quiz.dart        Flashcard test: buildQuiz (meaning / fill-the-gap, 4 options), saved words or words from watched videos
+  quiz.dart        Flashcard test: buildQuiz (meaning / fill-the-gap, 4 options), saved words or words from watched videos;
+                   TypeQuizPage: EN → type PT (checkTyped, hintFor, SavedWord.altPt, Dictionary.wordsMeaning synonyms), PT → EN check-only
   sync.dart        Word sync: mergeWords (per word, later due wins, tombstones in Store.deletedWords) through a SAF file
                    in any cloud drive (MainActivity "ls/sync"), auto-sync on wordsVersion change; AnkiDroid via its content provider
   widgets.dart     Pill, VideoThumb, VideoCard, VideoRow, SubscribeButton

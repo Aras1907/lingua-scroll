@@ -256,6 +256,8 @@ class _WordSheetState extends State<_WordSheet> {
             () => openSite('https://www.google.com/search?tbm=isch&q=$enc'), 'Images'),
         _method(Icons.lightbulb, 'Mnemonic', 'Write your own memory hook. It will appear on your flashcard.', saved ? _editNote : null,
             saved ? 'Add note' : 'Save first'),
+        _method(Icons.alt_route, 'Other accepted answers',
+            'Portuguese words you also want accepted when you type this card (synonyms).', saved ? _editAlts : null, saved ? 'Edit' : 'Save first'),
       ],
     );
   }
@@ -276,6 +278,33 @@ class _WordSheetState extends State<_WordSheet> {
     );
     if (r != null) {
       s.note = r;
+      widget.store.persistWords();
+    }
+  }
+
+  Future<void> _editAlts() async {
+    final s = widget.store.saved(w)!;
+    final c = TextEditingController(text: s.altPt.join(', '));
+    final r = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Also accept for "$w"'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 300,
+          decoration: const InputDecoration(hintText: 'e.g. lindo, giro', helperText: 'Separate with commas'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (r != null) {
+      s.altPt
+        ..clear()
+        ..addAll({for (final a in r.split(',')) if (a.trim().isNotEmpty && a.trim().toLowerCase() != w) a.trim()});
       widget.store.persistWords();
     }
   }

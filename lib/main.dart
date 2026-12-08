@@ -262,7 +262,7 @@ class ProfilePage extends StatelessWidget {
         onTap: () => showAboutDialog(
           context: context,
           applicationName: 'LinguaScroll',
-          applicationVersion: '1.6.0',
+          applicationVersion: '1.7.0',
           children: const [
             Text('Videos are streamed from YouTube with the official embedded player and belong to their creators. '
                 'Most videos have human-made European Portuguese subtitles; videos marked "Auto subtitles" use YouTube speech recognition and can contain mistakes.\n\n'

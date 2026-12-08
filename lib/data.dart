@@ -181,6 +181,28 @@ class Dictionary {
     );
   }
 
+  /// English gloss → Portuguese base words with that meaning (European senses only), built on first use.
+  late final Map<String, List<String>> _byGloss = () {
+    final m = <String, List<String>>{};
+    _data.forEach((w, d) {
+      for (final e in d['e'] as List) {
+        if (e['l'] != null || (e['t'] as List?)?.contains('Brazil') == true) continue; // inflections, Brazil-only
+        for (final g in (e['g'] as List).take(2)) {
+          for (final p in (g as String).replaceAll(RegExp(r'\([^)]*\)'), '').split(RegExp('[,;]'))) {
+            final k = glossKey(p);
+            if (k.isNotEmpty && k.length <= 30) (m[k] ??= []).add(w);
+          }
+        }
+      }
+    });
+    return m;
+  }();
+
+  static String glossKey(String s) => s.trim().toLowerCase().replaceFirst(RegExp(r'^(to|a|an|the) '), '');
+
+  /// Portuguese words meaning [english], e.g. "pretty" → bonito, lindo.
+  List<String> wordsMeaning(String english) => _byGloss[glossKey(english)] ?? const [];
+
   /// Wiktionary REST fallback for words not in the bundled dictionary (names, rare words).
   static Future<Entry?> lookupOnline(String word) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
@@ -221,6 +243,8 @@ class SavedWord {
   final (int, int)? clip0;
   (int, int)? clip;
   String? voice;
+  /// Portuguese words the user also accepts when typing this card (their own synonyms).
+  final List<String> altPt;
   // SM-2 style spaced repetition state
   DateTime due;
   double ease;
@@ -238,12 +262,14 @@ class SavedWord {
     this.clip0,
     this.clip,
     this.voice,
+    List<String>? altPt,
     DateTime? added,
     DateTime? due,
     this.ease = 2.5,
     this.interval = 0,
     this.reps = 0,
-  })  : added = added ?? DateTime.now(),
+  })  : altPt = altPt ?? [],
+        added = added ?? DateTime.now(),
         due = due ?? DateTime.now();
 
   Map<String, dynamic> toJson() => {
@@ -253,6 +279,7 @@ class SavedWord {
         if (clip0 case (final a, final b)) 'clip0': [a, b],
         if (clip case (final a, final b)) 'clip': [a, b],
         'voice': voice,
+        if (altPt.isNotEmpty) 'altPt': altPt,
       };
 
   static (int, int)? _range(Object? v) => v is List && v.length == 2 && v[0] is int && v[1] is int ? (v[0] as int, v[1] as int) : null;
@@ -263,7 +290,10 @@ class SavedWord {
         added: DateTime.tryParse(j['added'] ?? ''), due: DateTime.tryParse(j['due'] ?? ''),
         ease: (j['ease'] ?? 2.5).toDouble(), interval: j['interval'] ?? 0, reps: j['reps'] ?? 0,
         clip0: _range(j['clip0']), clip: _range(j['clip']), voice: j['voice'],
+        altPt: _strings(j['altPt']),
       );
+
+  static List<String> _strings(Object? v) => v is List ? [for (final x in v) if (x is String && x.trim().isNotEmpty) x.trim()] : [];
 
   /// grade: 0 = again, 1 = hard, 2 = good, 3 = easy
   void review(int grade, [DateTime? now]) {

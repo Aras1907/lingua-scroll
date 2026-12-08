@@ -21,7 +21,7 @@ for video.
 
 | | |
 |---|---|
-| **Creators** | 1,200+ videos from 240 channels: 236 European Portuguese creators verified from what they actually say (Portugal forms like *estou a fazer*, *fixe*, *miúdo* vs Brazilian ones), from comedy, podcasts, gaming and streamers to football, food, music, news and vlogs, next to the teaching channels. Their subtitles are YouTube's speech recognition, labelled *Auto subs*. |
+| **Creators** | 2,000+ videos and Shorts from 267 channels: 263 European Portuguese creators verified from what they actually say (Portugal forms like *estou a fazer*, *fixe*, *miúdo* vs Brazilian ones), from comedy, podcasts, gaming and streamers to football, food, music, news and vlogs, next to the teaching channels. Their subtitles are YouTube's speech recognition, labelled *Auto subs*. |
 | **Home** | YouTube-style feed with category chips (For you, All, Easy, Grammar, History, Talks, …), search, and a Shorts shelf. |
 | **Shorts** | Full-screen vertical swipe feed: real YouTube Shorts, TikToks and 25–60 s clips of longer videos that start and end on full sentences. Auto-advances. Tap to pause. Words light up as they're spoken. |
 | **Watch** | Player + big live subtitle panel with *previous / replay / next line* and *0.5–1.25× speed*, a tappable transcript that follows the video, and **Up next** recommendations. Subtitles also show in fullscreen. |

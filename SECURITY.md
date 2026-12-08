@@ -32,12 +32,15 @@ followed creators, settings) stays on the device in SharedPreferences; nothing i
 | Release build | Reverse engineering, debug flags | R8 minify + resource shrinking on; release is not debuggable; signed with a private release key. |
 | Backups | User data in Android backups | Backup left enabled on purpose: the data is non-sensitive (saved vocabulary) and users expect it to survive a phone change. |
 | Content tools | Untrusted downloads executed | `yt-dlp` output, Whisper JSON and the Wiktionary dump are treated as data only, parsed with `python3 -I`; nothing from them is executed. `tools/transcribe.sh` passes URLs after `--` and deletes downloaded audio right after transcription. |
-
 | Live transcript | Capturing more than intended | `LiveAsrService` (not exported) records only media playback via `AudioPlaybackCaptureConfiguration` (USAGE_MEDIA/UNKNOWN). It never takes frames, and it stops with the page or from the notification. Android shows its own consent prompt every time. |
 | Followed creators | Untrusted text/JSON from YouTube and TikTok | TikTok handles must match `^[A-Za-z0-9._]{2,24}$` and are put in the URL with `Uri.https`; video ids must be digits before they reach the player HTML; the embed JSON is parsed with `jsonDecode` and type-checked; titles and captions are shown as plain `Text`. All calls have timeouts and fail to an empty list. |
+| Cloud sync | Untrusted sync file (it can be edited on any device or by anyone with access to the drive) | The user picks the file in Android's picker (Storage Access Framework); the app holds a grant for that one file only, no storage permission. The file is `jsonDecode`d and type-checked; a file that doesn't parse is never overwritten and local words are kept. Recording paths in the file are ignored (a path from outside is never played or deleted) and never written to it. |
+| AnkiDroid | Access to the user's Anki collection | `com.ichi2.anki.permission.READ_WRITE_DATABASE`, asked at runtime only when "Send words to AnkiDroid" is tapped. The app reads deck/note-type names and the first field of its own note type (to skip duplicates) and only inserts notes into its own deck and note type. Fields are HTML-escaped. |
 
 ## Known limitations
 
+- Cloud sync merges per word: the copy reviewed last wins, so an edit to the same word's note on two phones keeps
+  only one. Drive apps upload the file on their own schedule.
 - Following creators relies on unofficial YouTube access (`youtube_explode_dart`) and TikTok's embed page; either can
   change without notice. The app then shows "Nothing new found" and the bundled catalog keeps working.
 

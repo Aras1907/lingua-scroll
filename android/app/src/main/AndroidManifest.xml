@@ -5,6 +5,8 @@
     <!-- live transcript of a stream without captions: the app captures its own media audio (user approves each time) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <!-- "Send to AnkiDroid": AnkiDroid's own permission for adding notes; asked for when the user taps it -->
+    <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE"/>
     <application
         android:label="LinguaScroll"
         android:usesCleartextTraffic="false"
@@ -65,5 +67,7 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
+        <!-- saved words → AnkiDroid -->
+        <package android:name="com.ichi2.anki"/>
     </queries>
 </manifest>

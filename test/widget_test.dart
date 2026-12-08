@@ -1,6 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lingua_scroll/data.dart';
+import 'dart:math';
+
 import 'package:lingua_scroll/live.dart';
+import 'package:lingua_scroll/quiz.dart';
+import 'package:lingua_scroll/sync.dart';
 import 'package:lingua_scroll/watch.dart';
 
 void main() {
@@ -92,5 +96,38 @@ void main() {
     expect(interestWords('Football, cooking').hasMatch(fold('Receitas fáceis de bacalhau')), isTrue);
     expect(interestWords('football').hasMatch(fold('Benfica vs Porto: análise do jogo de futebol')), isTrue);
     expect(interestWords('').hasMatch('anything'), isFalse);
+  });
+  test('cloud sync merge: later review wins, deletions spread, remote file paths are never trusted', () {
+    final t0 = DateTime.utc(2026, 1, 1);
+    SavedWord w(String word, DateTime due, {String? voice}) => SavedWord(word: word, meaning: 'm', context: 'c', added: t0, due: due, voice: voice);
+    final local = [w('casa', t0, voice: '/mine.m4a'), w('gato', t0)];
+    final remote = [w('casa', t0.add(const Duration(days: 3)), voice: '/data/evil'), w('cão', t0), w('gato', t0)];
+    final m = mergeWords(local, {}, remote, {'gato': t0.add(const Duration(hours: 1)).toIso8601String()});
+    expect(m.words.map((x) => x.word).toSet(), {'casa', 'cão'});
+    final casa = m.words.firstWhere((x) => x.word == 'casa');
+    expect(casa.due, t0.add(const Duration(days: 3)));
+    expect(casa.voice, '/mine.m4a');
+    expect(m.deleted.keys, ['gato']);
+    // a word saved again after it was deleted comes back
+    final again = SavedWord(word: 'gato', meaning: 'm', context: 'c', added: t0.add(const Duration(days: 1)));
+    expect(mergeWords([again], m.deleted, [], {}).words.single.word, 'gato');
+
+    expect(parseSyncFile('').words, isEmpty);
+    expect(parseSyncFile('[{"word":"olá","voice":"/x"}]').words.single.voice, isNull); // a plain JSON export works too
+    expect(() => parseSyncFile('{"hello":1}'), throwsFormatException);
+  });
+
+  test('quiz: 4 distinct options with the answer, cloze blanks whole words only', () {
+    expect(blank('A casa é casada.', 'casa'), 'A _____ é casada.');
+    expect(blank('Olá', 'casa'), isNull);
+    final pool = [for (final (w, m) in [('casa', 'house'), ('gato', 'cat'), ('cão', 'dog'), ('mesa', 'table'), ('pão', 'bread')]) QuizWord(w, m, 'Vejo o $w aqui.')];
+    final qs = buildQuiz(pool, Random(1));
+    expect(qs.length, 5);
+    for (final q in qs) {
+      expect(q.options.toSet().length, 4);
+      expect(q.options, contains(q.answer));
+    }
+    expect(qs.where((q) => q.cloze), isNotEmpty);
+    expect(buildQuiz(pool.take(3).toList(), Random(1)), isEmpty);
   });
 }

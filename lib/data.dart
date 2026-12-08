@@ -394,6 +394,7 @@ class Store extends ChangeNotifier {
 
   void save(SavedWord w) {
     words = [w, ...words.where((s) => s.word != w.word)];
+    if (deletedWords.remove(w.word) != null) _p.setString('deletedWords', jsonEncode(deletedWords));
     _persistWords();
   }
 
@@ -401,11 +402,31 @@ class Store extends ChangeNotifier {
   void unsave(String w, {bool keepVoice = false}) {
     if (saved(w)?.voice case final v? when !keepVoice) File(v).delete().ignore(); // the recording goes with the word
     words = words.where((s) => s.word != w.toLowerCase()).toList();
+    // tombstone, so cloud sync removes it on the other devices too
+    _p.setString('deletedWords', jsonEncode(deletedWords..[w.toLowerCase()] = DateTime.now().toUtc().toIso8601String()));
     _persistWords();
   }
 
   void persistWords() => _persistWords();
-  void _persistWords() => _set(() => _p.setStringList('words', [for (final w in words) jsonEncode(w.toJson())]));
+  void _persistWords() => _set(() {
+        wordsVersion++;
+        _p.setStringList('words', [for (final w in words) jsonEncode(w.toJson())]);
+      });
+
+  // ---- cloud sync (sync.dart) ----
+  /// Bumped on every change to the saved words; auto-sync watches it.
+  int wordsVersion = 0;
+  late final Map<String, String> deletedWords = Map<String, String>.from(jsonDecode(_p.getString('deletedWords') ?? '{}'));
+  String? pref(String k) => _p.getString(k);
+  void setPref(String k, String? v) => _set(() => v == null ? _p.remove(k) : _p.setString(k, v));
+  void applySynced(List<SavedWord> l, Map<String, String> deleted) {
+    words = l;
+    deletedWords
+      ..clear()
+      ..addAll(deleted);
+    _p.setString('deletedWords', jsonEncode(deletedWords));
+    _persistWords();
+  }
 
   List<SavedWord> get due => words.where((w) => !w.due.isAfter(DateTime.now())).toList();
 

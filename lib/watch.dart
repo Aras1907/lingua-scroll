@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import 'data.dart';
+import 'quiz.dart';
 import 'home.dart';
 import 'widgets.dart';
 import 'word_sheet.dart';
@@ -265,6 +266,11 @@ class _WatchPageState extends State<WatchPage> with CaptionSync, YoutubeSync {
                       Expanded(
                         child: Text([v.channel, if (v.duration > 0) v.length, if (v.wpm > 0) '${v.wpm} words/min'].join(' · '),
                             style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13)),
+                      ),
+                      IconButton(
+                        tooltip: 'Test me on this video',
+                        icon: const Icon(Icons.quiz_outlined),
+                        onPressed: () => openQuiz(context, store, 'Test: this video', contentQuizWords(store, [v.id])),
                       ),
                       SubscribeButton(store: store, creator: store.creatorOf(v)),
                     ]),

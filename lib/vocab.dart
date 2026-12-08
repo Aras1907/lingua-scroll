@@ -8,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 import 'data.dart';
 import 'pronounce.dart';
 import 'home.dart';
+import 'quiz.dart';
+import 'sync.dart';
 import 'word_sheet.dart';
 
 class VocabPage extends StatefulWidget {
@@ -64,6 +66,30 @@ class _VocabPageState extends State<VocabPage> {
         ),
       );
 
+  /// Flashcard tests: multiple choice on saved words, or on new words from the videos you watched.
+  Widget _testCard() => Card(
+        margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Row(children: [Icon(Icons.quiz_outlined), SizedBox(width: 8), Text('Flashcard test', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))]),
+            const SizedBox(height: 4),
+            const Text('10 quick questions: what a word means, or which word fits the sentence.'),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.tonal(
+                onPressed: store.words.length < 4 ? null : () => openQuiz(context, store, 'Test: my words', Future.value(savedQuizWords(store))),
+                child: const Text('My words'),
+              ),
+              FilledButton.tonal(
+                onPressed: () => openQuiz(context, store, 'Test: words from my videos', contentQuizWords(store, quizVideoIds(store))),
+                child: const Text('Words from my videos'),
+              ),
+            ]),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -72,23 +98,28 @@ class _VocabPageState extends State<VocabPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('My words', style: TextStyle(fontWeight: FontWeight.w700)),
-        actions: [IconButton(tooltip: 'Export', onPressed: store.words.isEmpty ? null : _exportSheet, icon: const Icon(Icons.ios_share))],
+        actions: [
+          IconButton(
+            tooltip: 'Sync: cloud drive & Anki',
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SyncPage(store: store))),
+            icon: Icon(store.pref('syncUri') != null ? Icons.cloud_done_outlined : Icons.cloud_sync_outlined),
+          ),
+          IconButton(tooltip: 'Export', onPressed: store.words.isEmpty ? null : _exportSheet, icon: const Icon(Icons.ios_share)),
+        ],
       ),
       body: store.words.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(32),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.bookmark_add_outlined, size: 64, color: cs.onSurfaceVariant),
-                  const SizedBox(height: 12),
-                  const Text('No saved words yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 6),
-                  Text('Tap any word in a subtitle, then press Save.\nIt will show up here for review and export.',
-                      textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
-                ]),
-              ),
-            )
+          ? ListView(padding: const EdgeInsets.all(32), children: [
+              Icon(Icons.bookmark_add_outlined, size: 64, color: cs.onSurfaceVariant),
+              const SizedBox(height: 12),
+              const Text('No saved words yet', textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Text('Tap any word in a subtitle, then press Save.\nIt will show up here for review and export.',
+                  textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant)),
+              const SizedBox(height: 24),
+              _testCard(),
+            ])
           : ListView(key: const PageStorageKey('vocab'), padding: const EdgeInsets.only(bottom: 24), children: [
+              _testCard(),
               Card(
                 margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
                 color: cs.primaryContainer,
@@ -241,6 +272,111 @@ class _ReviewPageState extends State<ReviewPage> {
                 ),
             ]),
         ]),
+      ),
+    );
+  }
+}
+
+/// Words → a file in any cloud drive (two-way, automatic) and → AnkiDroid.
+class SyncPage extends StatefulWidget {
+  final Store store;
+  const SyncPage({super.key, required this.store});
+
+  @override
+  State<SyncPage> createState() => _SyncPageState();
+}
+
+class _SyncPageState extends State<SyncPage> {
+  Store get store => widget.store;
+  late Future<String> _anki = store.ankiState();
+  bool busy = false;
+
+  Future<void> _run(Future<String?> Function() f) async {
+    setState(() => busy = true);
+    String? msg;
+    try {
+      msg = await f();
+    } catch (e) {
+      msg = 'Failed: $e';
+    }
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (msg != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<String?> _sendToAnki() async {
+    if (await store.ankiState() == 'permission' && !await store.ankiPermission()) return 'AnkiDroid access was not allowed';
+    setState(() {
+      _anki = store.ankiState();
+    });
+    final n = await store.sendToAnki();
+    return n == 0 ? 'AnkiDroid already has all your words' : 'Added $n word${n == 1 ? '' : 's'} to the deck "LinguaScroll Português"';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final muted = TextStyle(color: cs.onSurfaceVariant);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Sync words')),
+      body: ListenableBuilder(
+        listenable: store,
+        builder: (_, _) {
+          final linked = store.pref('syncUri') != null;
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            if (busy) const LinearProgressIndicator(),
+            const Text('Cloud drive', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text('Keeps your saved words, notes and review progress in one file in Google Drive, OneDrive, Dropbox, Nextcloud, '
+                'Proton Drive, or any drive app on this phone. Changes sync both ways, automatically. On another phone, '
+                'choose "Use an existing sync file" and pick the same file.', style: muted),
+            const SizedBox(height: 12),
+            if (linked) ...[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.cloud_done_outlined),
+                title: Text(store.syncName ?? 'Sync file'),
+                subtitle: Text(store.pref('syncStatus') ?? 'Not synced yet'),
+              ),
+              Wrap(spacing: 8, children: [
+                FilledButton.icon(onPressed: busy ? null : () => _run(store.syncNow), icon: const Icon(Icons.sync), label: const Text('Sync now')),
+                OutlinedButton(onPressed: busy ? null : () => _run(() => store.unlinkCloud().then((_) => 'Unlinked: the file stays in your drive')), child: const Text('Unlink')),
+              ]),
+            ] else
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                FilledButton.icon(
+                  onPressed: busy ? null : () => _run(() async => await store.linkCloud(create: true) ? store.pref('syncStatus') : null),
+                  icon: const Icon(Icons.add_to_drive),
+                  label: const Text('Create sync file'),
+                ),
+                OutlinedButton(
+                  onPressed: busy ? null : () => _run(() async => await store.linkCloud(create: false) ? store.pref('syncStatus') : null),
+                  child: const Text('Use an existing sync file'),
+                ),
+              ]),
+            const Divider(height: 40),
+            const Text('Anki', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            FutureBuilder<String>(
+              future: _anki,
+              builder: (_, snap) => switch (snap.data) {
+                null => const SizedBox.shrink(),
+                'missing' => Text('Install AnkiDroid (free, from Google Play or F-Droid) to send your words straight into Anki; '
+                    'AnkiWeb then syncs them to Anki on your computer. Or use Export → Anki (TSV) and import the file in Anki.', style: muted),
+                _ => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Adds each saved word as a card (word + sentence → meaning, IPA, note) to the deck "LinguaScroll Português". '
+                        'Words already in AnkiDroid are skipped, so send again after saving more.', style: muted),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: busy || store.words.isEmpty ? null : () => _run(_sendToAnki),
+                      icon: const Icon(Icons.style),
+                      label: const Text('Send words to AnkiDroid'),
+                    ),
+                  ]),
+              },
+            ),
+          ]);
+        },
       ),
     );
   }

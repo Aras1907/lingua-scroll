@@ -61,6 +61,9 @@ lib/
   online.dart      Online: live YouTube (youtube_explode_dart: search, uploads, captions) + TikTok creator embed page
   live.dart        Live TV: liveChannels, liveVideoId() (channel /live page), LiveWatchPage reads YouTube's caption DOM from
                    the same-origin player iframe; fallback = LiveAsrService (Kotlin: AudioPlaybackCapture → SpeechRecognizer)
+  quiz.dart        Flashcard test: buildQuiz (meaning / fill-the-gap, 4 options), saved words or words from watched videos
+  sync.dart        Word sync: mergeWords (per word, later due wins, tombstones in Store.deletedWords) through a SAF file
+                   in any cloud drive (MainActivity "ls/sync"), auto-sync on wordsVersion change; AnkiDroid via its content provider
   widgets.dart     Pill, VideoThumb, VideoCard, VideoRow, SubscribeButton
 assets/
   catalog.json     {language, videos[], clips[]}: generated, don't hand-edit
@@ -134,6 +137,7 @@ Gradle builds in parallel.
 - Online videos (`Video.online`, `captions: 'online'`) live in `Store.online` for the session only; `Store.subtitles`
   fetches their captions live. Creator keys: YouTube channel id, `tt:<handle>` for TikTok (`Video.creatorId`).
 - Never add unlicensed sources (sites re-hosting films/cartoons such as TVParaPobres): official channels only.
+- Sync files and other device data are untrusted: never take a file path (`SavedWord.voice`) from them.
 - External links: only fixed `https` hosts in `word_sheet.dart`, words always `Uri.encodeComponent`-ed.
 - Online dictionary text is rendered as plain `Text` (HTML stripped), never as HTML.
 - Adding a language: add sources + a `languages` entry with `ready: true`, generate assets per

@@ -281,3 +281,23 @@ class _CreatorsPageState extends State<CreatorsPage> {
     );
   }
 }
+
+/// A creator's latest YouTube uploads (live), e.g. one found by search.
+class CreatorVideosPage extends StatelessWidget {
+  final Store store;
+  final Creator creator;
+  const CreatorVideosPage({super.key, required this.store, required this.creator});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(creator.name), actions: [SubscribeButton(store: store, creator: creator), const SizedBox(width: 8)]),
+        body: FutureBuilder(
+          future: Online.latest(store, creator),
+          builder: (_, s) => s.hasError
+              ? const Center(child: Text('Could not load videos (offline?).'))
+              : s.data == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : ListView(children: [for (final v in s.data!) VideoRow(video: v, onTap: () => openVideo(context, store, v))]),
+        ),
+      );
+}

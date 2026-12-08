@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'data.dart';
 import 'live.dart';
+import 'online.dart';
 import 'shorts.dart';
 import 'subs.dart';
 import 'watch.dart';
@@ -191,15 +194,104 @@ class _Search extends SearchDelegate<void> {
   Widget buildLeading(BuildContext context) => BackButton(onPressed: () => close(context, null));
 
   @override
-  Widget buildResults(BuildContext context) => buildSuggestions(context);
+  Widget buildResults(BuildContext context) => _Results(store, query.trim(), _local(query));
+
+  List<Video> _local(String query) {
+    final q = query.toLowerCase().trim();
+    return q.isEmpty
+        ? <Video>[]
+        : store.videos.where((v) => v.title.toLowerCase().contains(q) || v.channel.toLowerCase().contains(q) || v.topics.any((t) => t.toLowerCase().contains(q))).toList();
+  }
 
   @override
   Widget buildSuggestions(BuildContext context) {
-    final q = query.toLowerCase().trim();
-    final r = q.isEmpty
-        ? <Video>[]
-        : store.videos.where((v) => v.title.toLowerCase().contains(q) || v.channel.toLowerCase().contains(q) || v.topics.any((t) => t.toLowerCase().contains(q))).toList();
-    if (q.isNotEmpty && r.isEmpty) return const Center(child: Text('No videos found'));
-    return ListView.builder(itemCount: r.length, itemBuilder: (_, i) => VideoRow(video: r[i], onTap: () => openVideo(context, store, r[i])));
+    final r = _local(query);
+    return ListView(children: [
+      if (query.trim().isNotEmpty)
+        ListTile(
+          leading: const Icon(Icons.travel_explore),
+          title: Text('Search all of YouTube for "${query.trim()}"'),
+          subtitle: const Text('European Portuguese speakers only'),
+          onTap: () => showResults(context),
+        ),
+      for (final v in r) VideoRow(video: v, onTap: () => openVideo(context, store, v)),
+    ]);
+  }
+}
+
+/// App videos first, then live YouTube results that pass the European Portuguese check ([PtSearch]).
+class _Results extends StatefulWidget {
+  final Store store;
+  final String query;
+  final List<Video> local;
+  const _Results(this.store, this.query, this.local);
+
+  @override
+  State<_Results> createState() => _ResultsState();
+}
+
+class _ResultsState extends State<_Results> {
+  final _found = <Object>[];
+  var _done = 0, _total = -1;
+  StreamSubscription<Object>? _sub;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.query.isEmpty) return;
+    _sub = PtSearch.run(widget.store, widget.query, progress: (d, t) {
+      if (mounted) {
+        setState(() {
+          _done = d;
+          _total = t;
+        });
+      }
+    }).listen((o) {
+      if (mounted) setState(() => _found.add(o));
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store, cs = Theme.of(context).colorScheme;
+    final checking = _total < 0 || _done < _total;
+    final creators = _found.whereType<Creator>().toList(), videos = _found.whereType<Video>().toList();
+    Widget head(String t) => Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)));
+    return ListView(children: [
+      if (widget.local.isNotEmpty) ...[
+        head('In LinguaScroll (subtitled)'),
+        for (final v in widget.local) VideoRow(video: v, onTap: () => openVideo(context, store, v)),
+      ],
+      if (creators.isNotEmpty) ...[
+        head('European Portuguese creators'),
+        for (final c in creators)
+          ListTile(
+            leading: CreatorAvatar(c),
+            title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: const Text('YouTube · tap for videos'),
+            trailing: SubscribeButton(store: store, creator: c),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CreatorVideosPage(store: store, creator: c))),
+          ),
+      ],
+      head('On YouTube · European Portuguese only'),
+      for (final v in videos) VideoRow(video: v, onTap: () => openVideo(context, store, v)),
+      if (checking)
+        ListTile(
+          leading: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+          title: Text(_total < 0 ? 'Searching YouTube…' : 'Checking who speaks European Portuguese… $_done/$_total'),
+        )
+      else if (_found.isEmpty)
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(_total == 0 ? 'Could not search right now (offline?).' : 'No European Portuguese speakers found for "${widget.query}". Try other words, or add "tuga".',
+              style: TextStyle(color: cs.onSurfaceVariant)),
+        ),
+    ]);
   }
 }

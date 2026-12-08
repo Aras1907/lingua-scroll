@@ -50,7 +50,7 @@ class Video {
         words = 0,
         wpm = 0,
         views = 0,
-        topics = const ['Subscriptions'],
+        topics = const ['YouTube · live subtitles'],
         src = tiktok ? 'tiktok' : null;
 
   /// Creator key: YouTube channel id, or the TikTok handle (`tt:handle`). Old catalogs without cid fall back to the name.
@@ -412,6 +412,15 @@ class Store extends ChangeNotifier {
   bool isSubscribed(String creatorId) => subscriptions.any((c) => c.id == creatorId);
   void subscribe(Creator c) => _setSubs([c, ...subscriptions.where((s) => s.id != c.id)]);
   void unsubscribe(String creatorId) => _setSubs(subscriptions.where((s) => s.id != creatorId).toList());
+  /// European Portuguese verdicts for YouTube channels found online (`Online.isPt`), kept between sessions; no rebuild.
+  late final Map<String, bool> ptChannels = {
+    for (final e in (jsonDecode(_p.getString('ptChannels') ?? '{}') as Map).entries) e.key as String: e.value == true,
+  };
+  void setPtChannel(String cid, bool ok) {
+    ptChannels[cid] = ok;
+    _p.setString('ptChannels', jsonEncode(ptChannels));
+  }
+
   void _setSubs(List<Creator> l) => _set(() => _p.setStringList('subs', [for (final c in l) jsonEncode(c.toJson())]));
   Creator creatorOf(Video v) => Creator(v.creatorId, v.tiktok ? '@${v.user}' : v.channel);
 

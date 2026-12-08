@@ -58,7 +58,10 @@ lib/
   pronounce.dart   Per-word pronunciation: plays only the word's part of the video (SavedWord.clip, from
                    wordClip()), nudge start/end, or the user's own recording (record + audioplayers); Reset warns
   subs.dart        Subscriptions tab + CreatorsPage (search YouTube, TikTok @handle/link, bundled creators; also You → Creators)
-  online.dart      Online: live YouTube (youtube_explode_dart: search, uploads, captions) + TikTok creator embed page
+  online.dart      Online: live YouTube (Online.api = youtubei web API, hl pt-PT/gl PT: search + channel Videos tab;
+                   youtube_explode_dart only for captions/handles) + TikTok creator embed page. PtSearch: Home search on
+                   all of YouTube, kept to European Portuguese by scoring each channel's speech captions (same markers as
+                   discover_creators.py; verdicts in Store.ptChannels). Catalog creators pass without a check
   live.dart        Live TV: liveChannels, liveVideoId() (channel /live page), LiveWatchPage reads YouTube's caption DOM from
                    the same-origin player iframe; fallback = LiveAsrService (Kotlin: AudioPlaybackCapture → SpeechRecognizer)
   quiz.dart        Flashcard test: buildQuiz (meaning / fill-the-gap, 4 options), saved words or words from watched videos;

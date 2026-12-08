@@ -22,7 +22,7 @@ for video.
 | | |
 |---|---|
 | **Creators** | 2,000+ videos and Shorts from 267 channels: European Portuguese creators verified from what they actually say (Portugal forms like *estou a fazer*, *fixe*, *miúdo* vs Brazilian ones), from comedy, podcasts, gaming and streamers to football, food, music, news and vlogs, next to the teaching channels. Their subtitles are YouTube's speech recognition, labelled *Auto subs*. |
-| **Home** | YouTube-style feed with category chips (For you, All, Easy, Grammar, History, Talks, …), search, and a Shorts shelf. |
+| **Home** | YouTube-style feed with category chips (For you, All, Easy, Grammar, History, Talks, …), search, and a Shorts shelf. **Search finds anything on YouTube, European Portuguese only**: subtitled videos in the app come first, then live YouTube results and creators. YouTube's Portuguese results are mostly Brazilian, so each channel is checked once from what is actually said in one of its videos ("estou a fazer", *fixe*, *tu* vs "estou fazendo", *né*, *galera*) and only Portugal passes; the verdict is remembered. |
 | **Shorts** | Full-screen vertical swipe feed: real YouTube Shorts, TikToks and 25–60 s clips of longer videos that start and end on full sentences. Auto-advances. Tap to pause. Words light up as they're spoken. |
 | **Watch** | Player + big live subtitle panel with *previous / replay / next line* and *0.5–1.25× speed*, a tappable transcript that follows the video, and **Up next** recommendations. Subtitles also show in fullscreen. |
 | **Tap any word** | Video pauses, a sheet shows Portugal IPA, part of speech, definitions, the base word (*falou → falar*), usage tags (*Brazil only*, *informal*), an example, and the sentence it came from. Speaker button for text-to-speech. |

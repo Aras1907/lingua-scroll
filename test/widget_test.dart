@@ -3,6 +3,7 @@ import 'package:lingua_scroll/data.dart';
 import 'dart:math';
 
 import 'package:lingua_scroll/live.dart';
+import 'package:lingua_scroll/online.dart';
 import 'package:lingua_scroll/quiz.dart';
 import 'package:lingua_scroll/sync.dart';
 import 'package:lingua_scroll/watch.dart';
@@ -167,5 +168,13 @@ void main() {
       'papear': {'e': [{'p': 'verb', 'g': ['to talk'], 't': ['Brazil']}]},
     });
     expect(synonymsFor(w, d), ['conversar']); // no inflected forms, no Brazil-only words
+  });
+
+  test('European Portuguese speech check', () {
+    final (pt, br) = PtSearch.dialect('olá malta hoje estou a fazer um vídeo bué fixe tu vais gostar');
+    expect(PtSearch.verdict(pt, br), true);
+    final (p2, b2) = PtSearch.dialect('fala galera hoje eu tô fazendo um vídeo né muito bacana');
+    expect(PtSearch.verdict(p2, b2), false);
+    expect(PtSearch.verdict(0, 1), null); // English or silent: unknown, not remembered
   });
 }

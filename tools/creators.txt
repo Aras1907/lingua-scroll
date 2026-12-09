@@ -191,7 +191,6 @@ UCytF3yvuq9ioVWx3Kyfpngg	João Massano	67:0
 UCe682tNdZkPzSrzBmWD_0dw	RFM	65:8
 UCNU57qv6cWH08lod56Flaeg	Minho em Festa	64:3
 UCFwwV3gHW63wZFjXrGktrVw	Ordem dos Economistas	63:2
-UCdU0cqbg6jeoDHdDBN4C7Xg	RECUMONET - Rede da Cultura de Movimento pela Net	63:4
 UCQoRIJSWU59wpTWgueINh1Q	TRILHOS EM FÚRIA	61:0
 UCLIev6V0-69zJED4-jzPLeg	PedroTim23	60:0
 UCcdPBPKW1oHmxfgoyLtME3Q	ZonaPMS	59:8
@@ -262,7 +261,6 @@ UCnVFc3inXRdCEIrO38j2q_w	Revista VIP	15:0
 UCGmMg6Qete3d7yfxliepDlQ	Luís Martins (LMARC)	15:0
 UCcV3mWnFRPxZcXTlOKpOFsg	To Manel Mourinho	13:2
 UCNGhBUWraP0j6qUPGWT2n5Q	La Dolce Rita	12:0
-UCLhOtR0GrBE50gsVk0gC22g	Cruzando Tempos	12:3
 UCUWvj1C9dr0zK3i3fYvvVOA	Música Portuguesa 	12:0
 UChpmT3_qZaN6NuOs7NCaNCQ	Dois Cafés	12:0
 UCYzbu5GxZbOPyYI7-IT8arQ	LusoHoops	9:0
@@ -381,7 +379,6 @@ UCW5rWFcC5uGSMuMtdKGVemw	Andre Santos	70:0
 UCORfXPMfLBbglWimgJFbvqQ	Bárbara Corby	66:0
 UClLTwkNe4urUpK5eRqR1WUg	OtakuPT	65:0
 UC7hOtqOSGNVPzS69WHsBYFw	ROXItheofficial	65:0
-UCa0tA-RS71ZppIDx4S0_TaA	MAMBOS BUE ATOA	63:0
 UC_tciaOcQKpgXtqfZ4keg6g	Ismael Martins	62:0
 UC_Cyoib7G38ESOBO4QXgQOA	Ricky Aires	60:7
 UCWRyWt8OQKItOulpWJFtuXw	Nuno Moura	60:2
@@ -432,3 +429,84 @@ UCvkzOjcJNt7CBuoxhRpmH4Q	Fátima - Abrir o Livro	12:0
 UCIS2BuNmZq69Ej8ZOa8llyA	TOP 10 Portugal	12:0
 UCq4rAC1khH0N_g6uiW54iDA	EusebioKingTV	10:0
 UC2d3sKUckMah03kfCQUE1wQ	Vitor Rodrigues · Consultor Imobiliário	10:0
+UCP7gzkiMz6wr_Yx1hfJ_0YA	Centro De Emprego	2134:108
+UCpBQ5XI5ttLGkYkbWY5s2RA	Jogo Pelo Jogo	1578:93
+UCqQUZ7YocWlnflzTt2qfH6g	Sem Barbas Na Língua	1268:42
+UCdwtI50ybGMsq4LI3cgOA-w	Eduardo Marques	1086:71
+UCt71k6m39Lx_tMlihQk6-FQ	Xe Agora Aguenta	949:184
+UCGxX8kUf5WnrlXjunmC5Qvw	Miss Maggy	618:9
+UCK6KaFa69FYo1VOjB-frBNg	João Medeiros	601:2
+UC-ClURq3rikpa-yof4NoyyA	Remedy Joga	510:46
+UCpYqUOF_-fM2Jmz3SqSN-bA	9 Vice	489:131
+UCKPPKHseOlUOHUWCXGS8izg	Geovana Rodrigues	488:162
+UCkF3MkznA5OjALmJGdpScsw	Jovem Conservador de Direita	446:25
+UC-9l7xPrNNdFsZ4I2LlehKw	Disney Channel PT	415:0
+UCsP9Lm2wuq-SG6IIilPdMFA	LimaMx	410:14
+UC-ol89g0JOA6rXn-7klCLlg	Outsider 	392:8
+UC-AMBHUgOkeRlcv1xWJ0GEA	ProjetoPEDAL	327:2
+UCRNdAdoyOr9bLbogjrMFTTA	Mariana Galhardas	312:3
+UCju3qh0QFw5C8gpK6cZexZA	Jekas	308:10
+UCZ9KGrPe2tMRwYSKfGaC57A	Viajar entre Viagens 🌍 Carla Mota & Rui Pinto	296:6
+UC6TFWe1zAVJxv5edHFj2pXA	LIVRE	270:12
+UCGYOYOT8v9IkVNutI-QEQvA	Ana Sou	269:2
+UCxChcl1ftzeoWKhvMxP59HA	Learn with fernando - Making art easy	244:0
+UCpZbB0r3eJ_vgyo_pkzHO3w	Mariana Pereira	235:2
+UC0mpvZ6HIF348nFI9uRIyHw	RomaTheGamerFM	219:0
+UCpV3T7YgXDv7Etxj8UEp7_A	Cláudia Benedy	207:12
+UCREU_3TlSXQadDDS83jIQ4w	BushcraftLuso	198:6
+UCK8oRmw4TYcja3SDKQi6-Hg	O Rui	197:2
+UCAM3iz8BeQCwvXlrim2TlYA	Clips do AllSpeedDrive	194:8
+UCMTiZIXeyTuHC8uDi0ocS2A	Fly Skuad TV	194:44
+UC5DNPeRyp7aj__2ah51UvOA	abrunamagalhaes	168:0
+UC2WjkxI1PO8BwWDKt8qW56Q	GOZ'AQUi	164:50
+UC6bDy5ZIrBAWiQYv0EHTTSQ	Pipa Santiago Baptista	163:0
+UC49r77coknkkcTs4hzttj3g	Carlos Vaz	162:3
+UCqQM65lGrJ2x4nVloQAQpaA	Luís Soares	157:14
+UC7yOirAWi2eo1NSV_lgGVdw	Inês Rochinha	154:4
+UCPcKj9ii_F3jVmQXEEr-Kmw	Ricardo Tex	146:5
+UCLPzACMStCOTRYNzvwPShkw	Silenciadores	143:6
+UCASNIgfHEHK4swWHmGt6rMQ	Forma-te - Portal dos Formadores	136:0
+UCnNKHopYySoxjNIS-MBpsXQ	Rute Caldeira	136:4
+UC9EkY6LUHURfz_0GouCut5g	Boss Garage	133:0
+UCzlKSSB2Py-tph4vajUG5iA	Portugal Defense	133:0
+UCPhBbA-muu7m-KA_hvX_Kgw	Helena Santos	128:22
+UC3A0_kgXY7jvRElaiTF3U4w	Filipe Covas	119:0
+UCL-0vsfUW-FJ8VykR7h5YYQ	Runah	118:6
+UCGC5LW2Mlrb36gzVlmB-uMQ	Nelson Silva \\ Mr. SmartHome	115:0
+UC20FTC4_jRY7TmfIcplU8bg	Mota	107:6
+UCG_7m6iW4jT6HohMxcXeMyg	Tatiana Costa WAW	102:4
+UCsnwCtszNHn8cEPB24qFqvw	RTP Antena 1	102:0
+UCSYFWsUbgSHP_Q1OO3m87hw	Federação Portuguesa de Natação	96:0
+UC9977smlMHsoEsNKoJZoSwQ	@ruidamosher 🤘	94:8
+UC3YCaviHmiP-VI7vVpAv-gA	TV IASD CANELAS	93:12
+UCNO49ogGLBkcrpPjQApNgvw	GIESTEIRA	90:10
+UCQNsEV6DLuPi9sU3GPXjKqw	bárbara silva 	90:6
+UCp8wocLlz9MZGId2WVYtEfQ	R Gamer	85:24
+UCEtlSj99V9gkGgMMc03adlA	A Casa Da Cidade	81:2
+UCEJklL7n0RVnKq7Sc-kPgwg	Super Kids Network Português - desenho animado	70:10
+UCTq7Z0KcXHzKD9A3K-Dnr7g	KM 👹	64:2
+UC_nL6nP8KJ0UIerfEZU__DA	Bruno Crespo	63:10
+UCmxkhtTjGbsbk0Fgj-yMKPA	Maia 07	58:10
+UCLvYm3vnjj1ehSW1YJ7KcQA	V Kids	55:0
+UCdWJSIMj_gN2F3jXBzbWD2Q	URG Oficial	53:3
+UCOwNz732JW0FH5Fnj5y3RXA	LBC	45:6
+UCOk87__dIEWHuDCkQxnmWaA	Lurhany	44:0
+UCLEV2K_4HiUQSR4l95Y7jFQ	Tiago Araújo - Informador Hi-Tech	42:0
+UCstj3nHi84PF4NIEFHnU1DQ	Samuca2835	39:0
+UCgLe3pw4dl8STGa9kC5BviA	Becas Lirio	38:0
+UCZNQiYK6JKcqHUePjhLXNLA	Marta Gaspar	34:0
+UCX6p-QaL90RMS03CTuZCm6Q	Lidl Portugal	33:0
+UCpNnunjWA9d1HG3u1e8T0nQ	Levi Alves	32:2
+UC1pS02BkdhdCAlzKjcZTksQ	DAZN Portugal	30:0
+UCOGfs02v7yUuQqQ45T5QjwA	$TAG ONE	30:0
+UCaPY0rHIWPXvx4C8-hJvxqA	Eric Rodrigues	27:3
+UC_s2kKgmThaLBcH_tgMVl-Q	Elvira	26:0
+UCJz4USLNkqEe2x4O1vQa7ew	DITOX PRODUÇÕES	25:2
+UCDGALS7HkNcKE15G89WORCA	PSDTV	24:0
+UCqJibbX7W811pGyeOq5-P8g	MIKE FIND MIND 	24:0
+UCZlncI0B2oeLZ4PBrhwM9Iw	Nicole Concha	24:0
+UCFjDBK6AKJxSaeA4d0qkJMg	Aprende Concertina	23:0
+UCQf2z4izd5jPeEGDvlQp-Gw	Rui Vide	21:0
+UCl5dso1ehDrhSEAzFM-ofmw	Palhaço Sorriso	16:0
+UC3EDBTH6Ac-Tye6C8u7BSGw	Luisa Alexandra	14:0
+UCC2MBBc5ZlwTc7TOlYp5idA	Polícia Segurança Pública	9:0

@@ -86,7 +86,8 @@ def cues_from_json3(path):
         segs = ev.get("segs")
         if not segs or "tStartMs" not in ev:
             continue
-        text = re.sub(r"\s+", " ", "".join(s.get("utf8", "") for s in segs)).strip()
+        # "[música]", "[aplausos]": speech-recognition sound tags, not words
+        text = re.sub(r"\s+", " ", re.sub(r"\[[^\]]*\]", " ", "".join(s.get("utf8", "") for s in segs))).strip()
         if not text or CREDITS.match(text):  # TED translator credits, not speech
             continue
         start = int(ev["tStartMs"])

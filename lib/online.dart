@@ -158,6 +158,9 @@ class Online {
     }
   }
 
+  /// Caption text without speech-recognition sound tags ("[música]", "[aplausos]").
+  static String _tags(String t) => t.replaceAll(RegExp(r'\[[^\]]*\]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+
   /// Portuguese caption track of a YouTube video: written ones first (pt-PT, then pt), else YouTube's speech
   /// recognition. Word times are estimated in the app. Empty when the video has none.
   static Future<List<Cue>> captions(String id) async {
@@ -174,12 +177,12 @@ class Online {
       final cc = await _yt.videos.closedCaptions.get(tracks.first);
       return [
         for (final c in cc.captions)
-          if (c.text.trim().isNotEmpty)
-            Cue(c.offset.inMilliseconds, c.end.inMilliseconds, c.text.replaceAll('\n', ' ').trim(), [
+          if (_tags(c.text).isNotEmpty)
+            Cue(c.offset.inMilliseconds, c.end.inMilliseconds, _tags(c.text), [
               // speech-recognition tracks time every word; Cue ignores these when they don't match its words
               if (c.parts.length > 1)
                 for (final p in c.parts)
-                  for (final (_, w) in tokenize(p.text))
+                  for (final (_, w) in tokenize(_tags(p.text)))
                     if (w) p.offset.inMilliseconds,
             ]),
       ];

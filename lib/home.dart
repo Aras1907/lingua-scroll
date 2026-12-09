@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'data.dart';
+import 'discover.dart';
 import 'live.dart';
 import 'online.dart';
 import 'shorts.dart';
@@ -38,9 +39,9 @@ class _HomePageState extends State<HomePage> {
       'Watched' => store.history.map(store.byId).whereType<Video>().where((v) => !v.short).toList(),
       final t when store.customInterests.contains(t) && !store.topics.contains(t) => () {
           final words = interestWords(t, store.dict);
-          return diversify(long.where((v) => words.hasMatch(fold('${v.title} ${v.channel} ${v.topics.join(' ')}'))).toList());
+          return diversify([...long.where((v) => words.hasMatch(fold('${v.title} ${v.channel} ${v.topics.join(' ')}'))), if (store.showAuto) ...?store.interestVideos[t]]);
         }(),
-      final t => diversify(long.where((v) => v.topics.contains(t)).toList()),
+      final t => diversify([...long.where((v) => v.topics.contains(t)), if (store.showAuto) ...?store.interestVideos[t]]),
     };
   }
 
@@ -99,12 +100,29 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+      SliverToBoxAdapter(
+        child: ValueListenableBuilder<double?>(
+          valueListenable: interestSync,
+          builder: (_, p, _) => p == null
+              ? const SizedBox.shrink()
+              : Column(children: [
+                  LinearProgressIndicator(value: p),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                    child: Text('Finding European Portuguese videos for your interests… ${(p * 100).round()}%',
+                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+                  ),
+                ]),
+        ),
+      ),
       if (store.customInterests.contains(active) && !store.topics.contains(active)) ...[
         // the user's own interest: what the app has, then the same search as Home's, for it and similar ideas
         SliverList.builder(itemCount: items.length, itemBuilder: (_, i) => VideoCard(video: items[i], onTap: () => openVideo(context, store, items[i]).then((_) => setState(() {})))),
-        SliverToBoxAdapter(
-          child: _Results(store, active, const [], related: relatedTerms(active, store.dict).take(3).toList(), embedded: true, key: ValueKey(active)),
-        ),
+        // not synced yet (just added, or offline): search live
+        if (store.interestVideos[active]?.isNotEmpty != true)
+          SliverToBoxAdapter(
+            child: _Results(store, active, const [], related: relatedTerms(active, store.dict).take(3).toList(), embedded: true, key: ValueKey(active)),
+          ),
       ] else if (items.isEmpty)
         const SliverFillRemaining(
           hasScrollBody: false,

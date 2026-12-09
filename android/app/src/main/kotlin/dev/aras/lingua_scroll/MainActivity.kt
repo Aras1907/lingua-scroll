@@ -48,6 +48,21 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "ls/notify").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "permission" -> {
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+                    }
+                    result.success(null)
+                }
+                "progress", "done" -> {
+                    notifyFeed(call.argument<String>("title") ?: "", call.argument<String>("text") ?: "", call.method == "done", call.argument<Int>("percent") ?: 0)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "ls/sync").setMethodCallHandler { call, result ->
             when (call.method) {
                 "link" -> {
@@ -129,6 +144,19 @@ class MainActivity : FlutterActivity() {
         pendingAnki = null
     }
 
+    /** The background interest search: one notification, a progress bar while it runs, tap opens the app. */
+    private fun notifyFeed(title: String, text: String, done: Boolean, percent: Int) {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("feed", "Finding videos", android.app.NotificationManager.IMPORTANCE_LOW))
+        val open = android.app.PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            android.app.PendingIntent.FLAG_IMMUTABLE)
+        val b = android.app.Notification.Builder(this, "feed")
+            .setSmallIcon(if (done) android.R.drawable.stat_sys_download_done else android.R.drawable.stat_sys_download)
+            .setContentTitle(title).setContentText(text).setContentIntent(open).setOnlyAlertOnce(true)
+        if (done) b.setAutoCancel(true) else b.setOngoing(true).setProgress(100, percent, false)
+        nm.notify(NOTIFY_FEED, b.build())
+    }
+
     /** File/provider work off the UI thread; the reply goes back on it. */
     private fun io(result: MethodChannel.Result, work: () -> Any?) = Thread {
         val r = runCatching(work)
@@ -187,6 +215,8 @@ class MainActivity : FlutterActivity() {
         const val REQ = 4711
         const val REQ_LINK = 4712
         const val REQ_ANKI = 4713
+        const val REQ_NOTIFY = 4714
+        const val NOTIFY_FEED = 4715
         const val ANKI = "com.ichi2.anki.flashcards"
         const val ANKI_PERM = "com.ichi2.anki.permission.READ_WRITE_DATABASE"
         const val DECK = "LinguaScroll Português"

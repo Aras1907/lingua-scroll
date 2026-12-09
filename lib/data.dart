@@ -408,6 +408,33 @@ class Store extends ChangeNotifier {
   List<String> get topics => ({for (final v in videos) ...v.topics}.toList()..sort());
   Video? byId(String id) => _videos.where((v) => v.id == id).firstOrNull ?? online[id];
 
+  /// Live YouTube videos found for each of the user's interests by the background sync (discover.dart).
+  late final Map<String, List<Video>> interestVideos = () {
+    final out = {
+      for (final e in (jsonDecode(_p.getString('interestVideos') ?? '{}') as Map).entries)
+        e.key as String: [
+          for (final m in e.value as List) Video.online(id: m['id'], title: m['title'], channel: m['channel'], cid: m['cid'], duration: m['duration'] ?? 0),
+        ],
+    };
+    for (final v in out.values.expand((l) => l)) {
+      online.putIfAbsent(v.id, () => v); // playable, and found by byId (history)
+    }
+    return out;
+  }();
+
+  void setInterestVideos(Map<String, List<Video>> found) => _set(() {
+        interestVideos
+          ..clear()
+          ..addAll(found);
+        for (final v in found.values.expand((l) => l)) {
+          online.putIfAbsent(v.id, () => v);
+        }
+        _p.setString('interestVideos', jsonEncode({
+          for (final e in found.entries)
+            e.key: [for (final v in e.value) {'id': v.id, 'title': v.title, 'channel': v.channel, 'cid': v.cid, 'duration': v.duration}],
+        }));
+      });
+
   // ---- creators & subscriptions ----
   /// Videos fetched from followed creators this session, by id (so history/words can find them).
   final Map<String, Video> online = {};
@@ -491,7 +518,29 @@ class Store extends ChangeNotifier {
   /// Score = declared interests + topics/channels of recently watched videos. Unwatched first.
   List<Video> recommended({bool shorts = false}) {
     final score = _scorer();
-    return diversify(videos.where((v) => v.short == shorts).toList()..sort((a, b) => score(b).compareTo(score(a))));
+    final ids = <String>{};
+    final pool = [
+      ...videos.where((v) => v.short == shorts),
+      if (!shorts && showAuto) ...interestVideos.values.expand((l) => l), // live YouTube finds (auto subtitles)
+    ].where((v) => ids.add(v.id)).toList()
+      ..sort((a, b) => score(b).compareTo(score(a)));
+    // take turns between the user's choices (10 each), so a big topic doesn't bury a small interest
+    final seen = history.toSet();
+    final buckets = [
+      for (final t in interests) [for (final v in pool) if (v.topics.contains(t)) v],
+      for (final c in customInterests)
+        () {
+          final w = interestWords(c, dict), live = {for (final v in interestVideos[c] ?? const <Video>[]) v.id};
+          return [for (final v in pool) if (live.contains(v.id) || w.hasMatch(fold('${v.title} ${v.channel} ${v.topics.join(' ')}'))) v];
+        }(),
+    ].map((b) => b.where((v) => !seen.contains(v.id)).take(10).toList()).toList();
+    final out = <Video>[], used = <String>{};
+    for (var r = 0; r < 10; r++) {
+      for (final b in buckets) {
+        if (r < b.length && used.add(b[r].id)) out.add(b[r]);
+      }
+    }
+    return diversify([...out, ...pool.where((v) => !used.contains(v.id))]);
   }
 
   /// Shorts feed: clips ranked by their video's score, never two clips of one video in a row.
@@ -523,25 +572,33 @@ class Store extends ChangeNotifier {
 
   void clipSeen(Clip c) => _p.setStringList('clipsSeen', [c.key, ...(_p.getStringList('clipsSeen') ?? const []).where((k) => k != c.key)].take(2000).toList());
 
+  /// What the user chose comes first: declared topics and own interests (+5 each) always outweigh what was
+  /// watched lately (scaled to at most +2), which used to swamp them through labels every video shares.
   double Function(Video) _scorer() {
+    const sourceLabels = {'Creators', 'YouTube · live subtitles'}; // where a video comes from, not what it's about
     final hist = history.take(40).map(byId).whereType<Video>().toList();
-    final topicW = <String, double>{for (final t in interests) t: 3};
-    final chanW = <String, double>{};
+    final histW = <String, double>{}, chanW = <String, double>{};
     for (final (i, v) in hist.indexed) {
       final w = 1 / (1 + i * 0.15); // recent views count more
-      for (final t in v.topics) {
-        topicW[t] = (topicW[t] ?? 0) + w;
+      for (final t in v.topics.where((t) => !sourceLabels.contains(t))) {
+        histW[t] = (histW[t] ?? 0) + w;
       }
-      chanW[v.channel] = (chanW[v.channel] ?? 0) + w * 0.5;
+      chanW[v.channel] = (chanW[v.channel] ?? 0) + w;
+    }
+    final maxT = histW.values.fold(0.0, max), maxC = chanW.values.fold(0.0, max);
+    final topicW = {for (final e in histW.entries) e.key: e.value * 2 / max(maxT, 2)};
+    for (final t in interests) {
+      topicW[t] = (topicW[t] ?? 0) + 5;
     }
     final seen = history.toSet();
     final subs = {for (final c in subscriptions) c.id};
     final words = interestWords(interestText, dict);
+    final found = {for (final l in interestVideos.values) for (final v in l) v.id}; // live finds for the interests
     return (Video v) =>
         v.topics.fold(0.0, (a, t) => a + (topicW[t] ?? 0)) +
-        (chanW[v.channel] ?? 0) +
+        (chanW[v.channel] ?? 0) * 1.5 / max(maxC, 1.5) +
         (subs.contains(v.creatorId) ? 3 : 0) +
-        (interestText.isEmpty ? 0 : (words.hasMatch(fold('${v.title} ${v.channel} ${v.topics.join(' ')}')) ? 4 : 0)) -
+        (interestText.isNotEmpty && words.hasMatch(fold('${v.title} ${v.channel} ${v.topics.join(' ')}')) || found.contains(v.id) ? 5 : 0) -
         (seen.contains(v.id) ? 100 : 0);
   }
 

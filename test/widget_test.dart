@@ -1,4 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:convert';
+import 'dart:io';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:lingua_scroll/data.dart';
 import 'dart:math';
 
@@ -194,5 +197,20 @@ void main() {
     expect(relatedTerms('cooking'), containsAll(['cozinha', 'receita']));
     expect(relatedTerms('Benfica'), isEmpty);
     expect(interestWords('memes').hasMatch('o melhor humor tuga'), true);
+  });
+
+  test('For you puts the chosen interests first, even after watching other things', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final cat = jsonDecode(File('assets/catalog.json').readAsStringSync());
+    final comedy = [for (final v in cat['videos']) if ((v['topics'] as List).contains('Comedy') && !(v['topics'] as List).contains('Football')) v['id'] as String];
+    SharedPreferences.setMockInitialValues({
+      'interests': ['Football'],
+      'interestText': 'anime',
+      'history': comedy.take(30).toList(), // lots of comedy watched lately
+    });
+    final store = await Store.load();
+    final top = store.recommended().take(10).toList();
+    final ok = top.where((v) => v.topics.contains('Football') || interestWords('anime', store.dict).hasMatch(fold(v.title))).length;
+    expect(ok, greaterThanOrEqualTo(8), reason: top.map((v) => '${v.title} ${v.topics}').join('\n'));
   });
 }

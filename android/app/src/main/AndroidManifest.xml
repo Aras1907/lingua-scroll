@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- only to record the user's own pronunciation of a saved word; asked for when they tap Record -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <!-- live transcript of a stream without captions: the app captures its own media audio (user approves each time) -->

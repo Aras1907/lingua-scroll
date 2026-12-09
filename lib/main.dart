@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'data.dart';
+import 'discover.dart';
 import 'home.dart';
 import 'shorts.dart';
 import 'subs.dart';
@@ -20,7 +21,9 @@ class App extends StatefulWidget {
 }
 
 class _AppState extends State<App> {
-  final _store = Store.load().then((s) => s..startAutoSync());
+  final _store = Store.load().then((s) => s
+  ..startAutoSync()
+  ..startInterestSync());
 
   @override
   Widget build(BuildContext context) {
@@ -262,7 +265,7 @@ class ProfilePage extends StatelessWidget {
         onTap: () => showAboutDialog(
           context: context,
           applicationName: 'LinguaScroll',
-          applicationVersion: '1.9.0',
+          applicationVersion: '1.9.1',
           children: const [
             Text('Videos are streamed from YouTube with the official embedded player and belong to their creators. '
                 'Most videos have human-made European Portuguese subtitles; videos marked "Auto subtitles" use YouTube speech recognition and can contain mistakes.\n\n'

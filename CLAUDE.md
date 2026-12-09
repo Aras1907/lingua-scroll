@@ -68,6 +68,9 @@ lib/
                    TypeQuizPage: EN → type PT (checkTyped, hintFor, SavedWord.altPt, Dictionary.wordsMeaning synonyms), PT → EN check-only
   sync.dart        Word sync: mergeWords (per word, later due wins, tombstones in Store.deletedWords) through a SAF file
                    in any cloud drive (MainActivity "ls/sync"), auto-sync on wordsVersion change; AnkiDroid via its content provider
+  discover.dart    Background interest sync: PtSearch per interest (own keywords + chosen topics via topicQueries) →
+                   Store.interestVideos (persisted), feeds For you and chips; progress as a system notification
+                   ("ls/notify" in MainActivity, POST_NOTIFICATIONS) and a bar on Home; on start if >12 h or interests changed
   widgets.dart     Pill, VideoThumb, VideoCard, VideoRow, SubscribeButton
 assets/
   catalog.json     {language, videos[], clips[]}: generated, don't hand-edit

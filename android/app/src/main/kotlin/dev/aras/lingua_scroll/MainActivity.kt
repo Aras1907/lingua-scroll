@@ -82,7 +82,16 @@ class MainActivity : FlutterActivity() {
                 }
                 "read" -> io(result) {
                     contentResolver.openInputStream(Uri.parse(call.argument<String>("uri")))?.use {
-                        String(it.readBytes(), Charsets.UTF_8)
+                        // the file comes from a cloud drive: refuse anything far bigger than a word list could be
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = it.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                            if (out.size() > MAX_SYNC_BYTES) throw IllegalStateException("sync file is over 20 MB")
+                        }
+                        out.toString("UTF-8")
                     }
                 }
                 "write" -> io(result) {
@@ -217,6 +226,7 @@ class MainActivity : FlutterActivity() {
         const val REQ_ANKI = 4713
         const val REQ_NOTIFY = 4714
         const val NOTIFY_FEED = 4715
+        const val MAX_SYNC_BYTES = 20 * 1024 * 1024
         const val ANKI = "com.ichi2.anki.flashcards"
         const val ANKI_PERM = "com.ichi2.anki.permission.READ_WRITE_DATABASE"
         const val DECK = "LinguaScroll Português"

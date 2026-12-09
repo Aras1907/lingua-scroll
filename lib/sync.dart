@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import 'data.dart';
 
@@ -45,11 +46,19 @@ const _ch = MethodChannel('ls/sync');
   return (
     words: [
       for (final w in list)
-        if (w is Map<String, dynamic> && w['word'] is String && (w['word'] as String).isNotEmpty) SavedWord.fromJson(w)..voice = null,
+        if (w is Map<String, dynamic> && w['word'] is String && (w['word'] as String).trim().isNotEmpty && (w['word'] as String).length <= 100)
+          SavedWord.fromJson(_untrusted(w)),
     ],
     deleted: deleted,
   );
 }
+
+/// A word from a sync file: strings capped, a video id only if it looks like one, never a file path (voice).
+Map<String, dynamic> _untrusted(Map<String, dynamic> w) => {
+      for (final e in w.entries) e.key: e.value is String && (e.value as String).length > 4000 ? (e.value as String).substring(0, 4000) : e.value,
+      'videoId': w['videoId'] is String && RegExp(r'^[A-Za-z0-9_-]{6,25}$').hasMatch(w['videoId']) ? w['videoId'] : null,
+      'voice': null,
+    };
 
 extension Sync on Store {
   String? get syncName => pref('syncName');
@@ -102,15 +111,31 @@ extension Sync on Store {
     return status;
   }
 
-  /// Syncs at start and a few seconds after any change to the saved words.
+  bool get ankiAuto => pref('ankiAuto') == '1';
+  set ankiAuto(bool v) => setPref('ankiAuto', v ? '1' : null);
+
+  /// Syncs at start, when the app comes back to the screen (words saved on another phone), and a few seconds after
+  /// any change to the saved words. AnkiDroid gets new words too when the user turned that on.
   void startAutoSync() {
     Timer? t;
     _seen = wordsVersion;
-    addListener(() {
-      if (_syncing || _seen == wordsVersion || pref('syncUri') == null) return;
-      _seen = wordsVersion;
+    void changed() {
       t?.cancel();
-      t = Timer(const Duration(seconds: 5), syncNow);
+      t = Timer(const Duration(seconds: 5), () async {
+        if (pref('syncUri') != null) await syncNow();
+        // only with access already granted: never ask for a permission from the background
+        if (ankiAuto && words.isNotEmpty && await ankiState().catchError((_) => 'missing') == 'ok') await sendToAnki().catchError((_) => 0);
+      });
+    }
+
+    addListener(() {
+      if (_syncing || _seen == wordsVersion) return;
+      _seen = wordsVersion;
+      changed();
+    });
+    // the binding keeps the listener for the app's lifetime
+    AppLifecycleListener(onResume: () {
+      if (pref('syncUri') != null && !_syncing) syncNow();
     });
     if (pref('syncUri') != null) syncNow();
   }

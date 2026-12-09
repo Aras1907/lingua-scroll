@@ -54,7 +54,8 @@ class TikTokPlayer {
 
   Widget view() => WebViewWidget(controller: web);
 
-  static String _html(String id) => '''<!DOCTYPE html><html><head>
+  // the id goes into HTML that runs as tiktok.com: TikTok ids are digits only, anything else is refused here
+  static String _html(String id) => !RegExp(r'^\d{5,25}$').hasMatch(id) ? '<!DOCTYPE html><html></html>' : '''<!DOCTYPE html><html><head>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%}</style>
 </head><body>

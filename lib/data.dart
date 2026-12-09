@@ -195,27 +195,74 @@ class Dictionary {
     );
   }
 
-  /// English gloss → Portuguese base words with that meaning (European senses only), built on first use.
+  /// English gloss → Portuguese words with that meaning (European senses only), main meanings first, built on first use.
   late final Map<String, List<String>> _byGloss = () {
-    final m = <String, List<String>>{};
+    final rank = <String, Map<String, int>>{};
     _data.forEach((w, d) {
-      for (final e in d['e'] as List) {
-        if (e['l'] != null || (e['t'] as List?)?.contains('Brazil') == true) continue; // inflections, Brazil-only
-        for (final g in (e['g'] as List).take(2)) {
-          for (final p in (g as String).replaceAll(RegExp(r'\([^)]*\)'), '').split(RegExp('[,;]'))) {
-            final k = glossKey(p);
-            if (k.isNotEmpty && k.length <= 30) (m[k] ??= []).add(w);
+      final senses = d['e'] as List;
+      for (var si = 0; si < senses.length; si++) {
+        final e = senses[si];
+        if ((e['t'] as List?)?.contains('Brazil') == true) continue;
+        final gs = (e['g'] as List).take(2).toList();
+        for (var gi = 0; gi < gs.length; gi++) {
+          final g = gs[gi] as String;
+          if (e['l'] != null && g.contains(' of ')) continue; // "plural of casa": a word form, not a meaning
+          final parts = g.replaceAll(RegExp(r'\([^)]*\)'), '').split(RegExp('[,;]'));
+          for (var pi = 0; pi < parts.length; pi++) {
+            final k = glossKey(parts[pi]);
+            if (k.isEmpty || k.length > 30) continue;
+            final m = rank[k] ??= {};
+            m[w] = min(m[w] ?? 99, si * 4 + gi * 2 + pi);
           }
         }
       }
     });
-    return m;
+    return {for (final e in rank.entries) e.key: e.value.keys.toList()..sort((a, b) => e.value[a]!.compareTo(e.value[b]!))};
   }();
 
   static String glossKey(String s) => s.trim().toLowerCase().replaceFirst(RegExp(r'^(to|a|an|the) '), '');
 
-  /// Portuguese words meaning [english], e.g. "pretty" → bonito, lindo.
-  List<String> wordsMeaning(String english) => _byGloss[glossKey(english)] ?? const [];
+  /// Portuguese words meaning [english], e.g. "pretty" → bonito, lindo. Tries simple English stems ("cooking" → cook).
+  List<String> wordsMeaning(String english) {
+    final w = glossKey(english);
+    for (final k in [
+      w,
+      if (w.endsWith('ing') && w.length > 5) ...[w.substring(0, w.length - 3), '${w.substring(0, w.length - 3)}e'],
+      if (w.endsWith('ies')) '${w.substring(0, w.length - 3)}y',
+      if (w.endsWith('s') && w.length > 3) w.substring(0, w.length - 1),
+    ]) {
+      if (_byGloss[k] case final r? when r.isNotEmpty) return r;
+    }
+    return const [];
+  }
+
+  /// An English search in Portuguese ("football news" → "futebol notícia"); words that are Portuguese already, or have
+  /// no translation, stay as typed. Null when nothing changes.
+  String? toPortuguese(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty || _portuguese(q)) return null;
+    // the hand-picked topic words first (the dictionary ranks "news" → nova next to notícias), with their accents
+    String? pt(String w) {
+      final picks = _synonyms[fold(w)]?.split('|'), found = wordsMeaning(w);
+      if (picks == null) return found.firstOrNull;
+      return found.where((f) => picks.contains(fold(f))).firstOrNull ?? picks.first;
+    }
+
+    final out = pt(q) ??
+        [
+          for (final w in q.split(RegExp(r'\s+')))
+            if (!_stop.contains(w)) _portuguese(w) || w.length < 3 ? w : (pt(w) ?? w),
+        ].join(' ');
+    return out == q || out.isEmpty ? null : out;
+  }
+
+  /// A Portuguese headword, not just an English loan listed as "alternative spelling of futebol".
+  bool _portuguese(String w) {
+    final g = ((_data[w]?['e'] as List?)?.firstOrNull?['g'] as List?)?.firstOrNull;
+    return g is String && !g.startsWith('alternative ');
+  }
+
+  static const _stop = {'the', 'a', 'an', 'of', 'and', 'for', 'in', 'on', 'with', 'my', 'about', 'videos', 'video'};
 
   /// Wiktionary REST fallback for words not in the bundled dictionary (names, rare words).
   static Future<Entry?> lookupOnline(String word) async {
@@ -551,17 +598,20 @@ class Store extends ChangeNotifier {
     final ranked = [...clips]
       ..shuffle(rnd)
       ..sort((a, b) => (score(b.video) - (watchedClips.contains(b.key) ? 50 : 0)).compareTo(score(a.video) - (watchedClips.contains(a.key) ? 50 : 0)));
-    // real Shorts are rare (few have captions): show one, then three clips, so they aren't buried
-    final real = ranked.where((c) => c.video.short).toList();
-    ranked.removeWhere((c) => c.video.short);
+    // real Shorts are rare (few have captions): show one, then three clips, so they aren't buried;
+    // those slots take turns between TikTok and YouTube Shorts, so TikToks are never ranked out of sight
+    final tiktoks = ranked.where((c) => c.video.tiktok).toList(), real = ranked.where((c) => c.video.short && !c.video.tiktok).toList();
+    ranked.removeWhere((c) => c.video.short || c.video.tiktok);
     final out = <Clip>[];
-    while (ranked.isNotEmpty || real.isNotEmpty) {
-      if (real.isNotEmpty && out.length % 4 == 0) {
-        out.add(real.removeAt(0));
+    var turn = 0;
+    while (ranked.isNotEmpty || real.isNotEmpty || tiktoks.isNotEmpty) {
+      if ((real.isNotEmpty || tiktoks.isNotEmpty) && out.length % 4 == 0) {
+        final tt = tiktoks.isNotEmpty && ((turn++).isEven || real.isEmpty);
+        out.add((tt ? tiktoks : real).removeAt(0));
         continue;
       }
       if (ranked.isEmpty) {
-        out.addAll(real);
+        out.addAll([...real, ...tiktoks]);
         break;
       }
       final i = ranked.indexWhere((c) => out.isEmpty || c.video.id != out.last.video.id);
@@ -641,6 +691,7 @@ const _synonyms = {
   'religion': 'fe|igreja|deus', 'health': 'saude', 'psychology': 'psicologia', 'love': 'amor', 'family': 'familia', 'house': 'casa', 'home': 'casa',
   'memes': 'meme|humor|piada|engracad', 'meme': 'meme|humor|piada', 'anime': 'anime', 'react': 'reage|reacao|react',
   'pranks': 'partida|apanhados', 'challenge': 'desafio', 'tiktok': 'tiktok|shorts', 'rap': 'rap|hip hop',
+  'beach': 'praia', 'friend': 'amigo', 'friends': 'amigos', 'horror': 'terror',
   'streamer': 'stream|live|twitch', 'streaming': 'stream|live|twitch', 'podcast': 'podcast|conversa|entrevista', 'vlog': 'vlog|dia',
 };
 

@@ -47,7 +47,7 @@ lib/
   main.dart        App, theme, onboarding (language → interests → recommendations), tab shell, profile
   data.dart        Models (Video, Clip, Cue, Entry, SavedWord), Store (ChangeNotifier + SharedPreferences),
                    Dictionary (bundled + Wiktionary online fallback), recommender, SRS, exporters
-  home.dart        Feed, chips, search, Shorts shelf, openVideo()
+  home.dart        Feed, chips, search (English → Portuguese via Dictionary.toPortuguese), Shorts shelf, openVideo()
   shorts.dart      Vertical PageView; only the visible page owns a WebView (RAM). _ShortPlayer (YouTube),
                    TikTokShort, shared _ShortLayout; openTikTok() for TikToks opened from Home
   watch.dart       WatchPage; CaptionSync (player-agnostic: position → cue/word, interpolated between
@@ -67,7 +67,10 @@ lib/
   quiz.dart        Flashcard test: buildQuiz (meaning / fill-the-gap, 4 options), saved words or words from watched videos;
                    TypeQuizPage: EN → type PT (checkTyped, hintFor, SavedWord.altPt, Dictionary.wordsMeaning synonyms), PT → EN check-only
   sync.dart        Word sync: mergeWords (per word, later due wins, tombstones in Store.deletedWords) through a SAF file
-                   in any cloud drive (MainActivity "ls/sync"), auto-sync on wordsVersion change; AnkiDroid via its content provider
+                   in any cloud drive (MainActivity "ls/sync", reads capped at 20 MB), auto-sync on wordsVersion change and on
+                   app resume; the file is untrusted (_untrusted: no voice path, video id pattern, 4000-char strings).
+                   No OAuth/tokens in the app: users sign in inside their drive app. AnkiDroid via its content provider
+                   (optional auto-send, only with access already granted)
   discover.dart    Background interest sync: PtSearch per interest (own keywords + chosen topics via topicQueries) →
                    Store.interestVideos (persisted), feeds For you and chips; progress as a system notification
                    ("ls/notify" in MainActivity, POST_NOTIFICATIONS) and a bar on Home; on start if >12 h or interests changed
@@ -86,6 +89,9 @@ tools/
   tv_queries.txt       searches for official pt-PT TV/kids (dubbed cartoons)/streamer channels → tv.txt (reviewed by hand)
   more_queries.txt     2nd creator search (memes, gaming, streamers, reactions, niches): QUERIES=tools/more_queries.txt
   tv.txt               those channels: allowed like creators, topic "TV & Cartoons"
+  dialect.py           Portugal-vs-Brazil speech markers (score), shared by the discovery scripts
+  discover_tiktok.py   TikTok accounts of creators.txt (same handle + matching display name, public embed), then
+                       their Whisper transcripts scored by dialect.py → tiktok.txt (handles build_catalog allows)
   fetch_creators.sh    more videos (1–20 min) + Shorts per verified creator, pt-orig captions: < tools/creators.txt
   creators.txt         verified creators (channel ids); build_catalog allows them with auto subtitles, topic "Creators"
   transcribe.sh        whisper.cpp large-v3 (+VAD, DTW word times) → <raw>/<id>.whisper.json; YouTube or TikTok URLs
@@ -110,6 +116,9 @@ GGML_VK_VISIBLE_DEVICES=1 tools/transcribe.sh "$RAWW" < urls.txt   # 1 = the NVI
 yt-dlp --skip-download --write-thumbnail --convert-thumbnails jpg -o "$RAWW/%(id)s.%(ext)s" -a tiktok_urls.txt
 python3 -I tools/discover_creators.py "$RAWC" tools/creators.txt tools/creator_seeds.txt  # ~2 h, resumable
 QUERIES=tools/tv_queries.txt python3 -I tools/discover_creators.py "$RAWC" tools/tv.txt   # then keep official channels only
+python3 -I tools/discover_tiktok.py find "$W" < tools/creators.txt   # → $W/tiktok_urls.txt (~3 s per lookup)
+GGML_VK_VISIBLE_DEVICES=1 tools/transcribe.sh "$RAWT" < "$W/tiktok_urls.txt"
+python3 -I tools/discover_tiktok.py verify "$RAWT" "$W/tiktok_cands.tsv" > tools/tiktok.txt
 python3 -I tools/build_catalog.py "$RAW" "$RAWW" "$RAWAUTO" "$RAWC" assets   # first dir wins per file name
 curl -L -o /some/scratch/pt.jsonl https://kaikki.org/dictionary/Portuguese/kaikki.org-dictionary-Portuguese.jsonl
 python3 -I tools/build_dictionary.py /some/scratch/pt.jsonl assets

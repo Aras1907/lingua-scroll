@@ -208,24 +208,29 @@ class _Search extends SearchDelegate<void> {
   Widget buildLeading(BuildContext context) => BackButton(onPressed: () => close(context, null));
 
   @override
-  Widget buildResults(BuildContext context) => _Results(store, query.trim(), _local(query));
+  Widget buildResults(BuildContext context) {
+    final pt = store.dict.toPortuguese(query);
+    return _Results(store, pt ?? query.trim(), _local(query), typed: pt == null ? null : query.trim());
+  }
 
+  /// Matches the words as typed and, for an English search, their Portuguese translation.
   List<Video> _local(String query) {
     final q = query.toLowerCase().trim();
-    return q.isEmpty
-        ? <Video>[]
-        : store.videos.where((v) => v.title.toLowerCase().contains(q) || v.channel.toLowerCase().contains(q) || v.topics.any((t) => t.toLowerCase().contains(q))).toList();
+    if (q.isEmpty) return <Video>[];
+    final pt = [for (final w in (store.dict.toPortuguese(q) ?? '').split(' ')) if (w.length >= 3) fold(w)];
+    bool hit(String s) => s.toLowerCase().contains(q) || (pt.isNotEmpty && pt.every(fold(s).contains));
+    return store.videos.where((v) => hit(v.title) || hit(v.channel) || v.topics.any(hit)).toList();
   }
 
   @override
   Widget buildSuggestions(BuildContext context) {
-    final r = _local(query);
+    final r = _local(query), pt = store.dict.toPortuguese(query);
     return ListView(children: [
       if (query.trim().isNotEmpty)
         ListTile(
           leading: const Icon(Icons.travel_explore),
-          title: Text('Search all of YouTube for "${query.trim()}"'),
-          subtitle: const Text('European Portuguese speakers only'),
+          title: Text('Search all of YouTube for "${pt ?? query.trim()}"'),
+          subtitle: Text(pt == null ? 'European Portuguese speakers only' : 'Portuguese for "${query.trim()}" · European Portuguese speakers only'),
           onTap: () => showResults(context),
         ),
       for (final v in r) VideoRow(video: v, onTap: () => openVideo(context, store, v)),
@@ -240,7 +245,8 @@ class _Results extends StatefulWidget {
   final List<Video> local;
   final List<String> related; // similar ideas searched too (interest chips)
   final bool embedded; // inside Home's own scroll view
-  const _Results(this.store, this.query, this.local, {this.related = const [], this.embedded = false, super.key});
+  final String? typed; // the English words [query] translates
+  const _Results(this.store, this.query, this.local, {this.related = const [], this.embedded = false, this.typed, super.key});
 
   @override
   State<_Results> createState() => _ResultsState();
@@ -288,6 +294,11 @@ class _ResultsState extends State<_Results> {
     final embedded = widget.embedded;
     Widget head(String t) => Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text(t, style: const TextStyle(fontWeight: FontWeight.w700)));
     return ListView(shrinkWrap: embedded, physics: embedded ? const NeverScrollableScrollPhysics() : null, padding: embedded ? EdgeInsets.zero : null, children: [
+      if (widget.typed != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Text('Searching in Portuguese: "${widget.query}" (${widget.typed})', style: TextStyle(color: cs.onSurfaceVariant)),
+        ),
       if (widget.local.isNotEmpty) ...[
         head('In LinguaScroll (subtitled)'),
         for (final v in widget.local) VideoRow(video: v, onTap: () => openVideo(context, store, v)),

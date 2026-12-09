@@ -81,7 +81,8 @@ class _ShellState extends State<Shell> {
     return Scaffold(
       body: SafeArea(bottom: false, child: body),
       bottomNavigationBar: NavigationBar(
-        height: 64,
+        height: 56,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysHide, // icons only: long labels made the bar shift
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: [

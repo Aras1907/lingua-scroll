@@ -213,4 +213,23 @@ void main() {
     final ok = top.where((v) => v.topics.contains('Football') || interestWords('anime', store.dict).hasMatch(fold(v.title))).length;
     expect(ok, greaterThanOrEqualTo(8), reason: top.map((v) => '${v.title} ${v.topics}').join('\n'));
   });
+
+  test('English searches become Portuguese', () {
+    final d = Dictionary(jsonDecode(File('assets/dict.json').readAsStringSync()));
+    expect(d.toPortuguese('football'), 'futebol');
+    expect(d.toPortuguese('cat videos'), 'gato');
+    expect(d.toPortuguese('cooking')?.startsWith('cozinh'), true);
+    expect(d.toPortuguese('futebol'), isNull); // already Portuguese
+    expect(d.toPortuguese('Benfica'), isNull);
+  });
+
+  test('Shorts mix TikToks in, and sync files cannot carry odd video ids', () async {
+    SharedPreferences.setMockInitialValues({'interests': ['Football']});
+    final feed = (await Store.load()).shortsFeed();
+    expect(feed.take(16).where((c) => c.video.tiktok).length, greaterThanOrEqualTo(2));
+    final w = parseSyncFile('[{"word":"olá","videoId":"x\\" onerror=1","note":"${'a' * 5000}"},{"word":"sim","videoId":"dQw4w9WgXcQ"}]').words;
+    expect(w.first.videoId, isNull);
+    expect(w.first.note.length, 4000);
+    expect(w.last.videoId, 'dQw4w9WgXcQ');
+  });
 }

@@ -38,6 +38,9 @@ CREATORS = {l.split("\t")[0] for l in open(_CREATORS, encoding="utf-8") if l.sta
 _TV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tv.txt")
 TV = {l.split("\t")[0] for l in open(_TV, encoding="utf-8") if l.startswith("UC")} if os.path.exists(_TV) else set()
 CREATORS |= TV
+# TikTok accounts of those creators, matched by name and checked by speech (tools/discover_tiktok.py): "<handle>\t<name>\t<score>"
+_TIKTOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tiktok.txt")
+TIKTOK = {l.split("\t")[0].lower() for l in open(_TIKTOK, encoding="utf-8") if l.strip()} if os.path.exists(_TIKTOK) else set()
 BRAZIL = re.compile(r"\b(brasil|brazil|brasileir[oa]s?|brazilian)\b", re.I)
 
 # keyword -> topic. First matches win; every video gets at least one topic.
@@ -241,7 +244,7 @@ for name in sorted(n for n in FILES if n.endswith(".info.json")):
     tiktok = info.get("extractor_key") == "TikTok"
     channel = info.get("channel") or ""
     title = info.get("title") or ""
-    creator = "tv" if info.get("channel_id") in TV else info.get("channel_id") in CREATORS
+    creator = "tv" if info.get("channel_id") in TV else info.get("channel_id") in CREATORS or (tiktok and (info.get("uploader") or "").lower() in TIKTOK)
     if channel not in ALLOWED_CHANNELS and not creator:
         continue
     if creator and (info.get("duration") or 0) > 1800:

@@ -332,8 +332,13 @@ class _SyncPageState extends State<SyncPage> {
             const Text('Cloud drive', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
             Text('Keeps your saved words, notes and review progress in one file in Google Drive, OneDrive, Dropbox, Nextcloud, '
-                'Proton Drive, or any drive app on this phone. Changes sync both ways, automatically. On another phone, '
-                'choose "Use an existing sync file" and pick the same file.', style: muted),
+                'Proton Drive, or any drive app on this phone. Changes sync both ways, automatically: after every change and '
+                'whenever you come back to the app.', style: muted),
+            const SizedBox(height: 8),
+            Text('1. Sign in once in your drive\'s own app (install it if needed).\n'
+                '2. Tap "Create sync file", open the ☰ menu in the picker and choose that drive.\n'
+                '3. On another phone: "Use an existing sync file" and pick the same file.\n'
+                'LinguaScroll never sees your password or a sign-in token: Android only lets it open that one file.', style: muted),
             const SizedBox(height: 12),
             if (linked) ...[
               ListTile(
@@ -375,6 +380,19 @@ class _SyncPageState extends State<SyncPage> {
                       onPressed: busy || store.words.isEmpty ? null : () => _run(_sendToAnki),
                       icon: const Icon(Icons.style),
                       label: const Text('Send words to AnkiDroid'),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Send new words automatically'),
+                      subtitle: const Text('A few seconds after you save a word'),
+                      value: store.ankiAuto,
+                      onChanged: busy
+                          ? null
+                          : (v) => _run(() async {
+                                if (v && await store.ankiState() == 'permission' && !await store.ankiPermission()) return 'AnkiDroid access was not allowed';
+                                store.ankiAuto = v;
+                                return null;
+                              }),
                     ),
                   ]),
               },

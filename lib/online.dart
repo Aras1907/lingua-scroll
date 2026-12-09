@@ -67,6 +67,17 @@ class Online {
   }
 
   /// Every map under [o] that has one of [keys], as (key, value).
+  /// The country a channel states on its About page ("Portugal", "Brasil"...), '' when it states none, null when
+  /// YouTube couldn't be reached.
+  static Future<String?> country(String cid) async {
+    final page = await api('browse', {'browseId': cid, 'params': 'EgVhYm91dPIGBAoCEgA%3D'});
+    // the About panel's token sits in the page header (the tabs below carry others)
+    final token = find(page is Map ? page['header'] : null, const ['continuationCommand']).firstOrNull?.$2['token'];
+    if (token is! String) return page == null ? null : '';
+    final about = find(await api('browse', {'continuation': token}), const ['aboutChannelViewModel']).firstOrNull?.$2;
+    return about == null ? null : (about['country'] as String? ?? '');
+  }
+
   static List<(String, Map)> find(Object? o, List<String> keys) {
     final out = <(String, Map)>[];
     void walk(Object? o) {
@@ -224,6 +235,14 @@ class PtSearch {
   /// null = too little Portuguese speech to tell.
   static bool? verdict(int pt, int br) => pt < 3 && br < 3 ? null : pt >= 3 && pt >= 2 * br;
 
+  /// The channel's stated country and its speech together: Brazil is out; Portugal is in unless the speech is clearly
+  /// Brazilian (many Brazilian creators live in Lisbon); no country (or another one, e.g. emigrants) = speech decides.
+  static bool? regionVerdict(String? country, int pt, int br) => switch (country) {
+        'Brasil' || 'Brazil' => false,
+        'Portugal' => !(br >= 3 && br * 2 > pt),
+        _ => verdict(pt, br),
+      };
+
   static final _checks = <String, Future<bool>>{};
 
   /// Is this channel European Portuguese? [sample] is one of its videos (registered in store.online, so its
@@ -233,8 +252,9 @@ class PtSearch {
     if (store.ptChannels[cid] case final known?) return Future.value(known);
     return _checks[cid] ??= () async {
       store.online.putIfAbsent(sample.id, () => sample);
-      final (pt, br) = dialect((await store.subtitles(sample.id)).map((c) => c.text).join(' '));
-      final ok = verdict(pt, br);
+      final (country, subs) = await (Online.country(cid), store.subtitles(sample.id)).wait;
+      final (pt, br) = dialect(subs.map((c) => c.text).join(' '));
+      final ok = regionVerdict(country, pt, br);
       if (ok != null) store.setPtChannel(cid, ok);
       return ok ?? false;
     }();

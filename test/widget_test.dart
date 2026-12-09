@@ -179,6 +179,12 @@ void main() {
     final (p2, b2) = PtSearch.dialect('fala galera hoje eu tô fazendo um vídeo né muito bacana');
     expect(PtSearch.verdict(p2, b2), false);
     expect(PtSearch.verdict(0, 1), null); // English or silent: unknown, not remembered
+    // the channel's stated country counts too
+    expect(PtSearch.regionVerdict('Brasil', pt, br), false);
+    expect(PtSearch.regionVerdict('Portugal', 0, 0), true); // little speech, but says Portugal
+    expect(PtSearch.regionVerdict('Portugal', p2, b2), false); // a Brazilian creator living in Lisbon
+    expect(PtSearch.regionVerdict('', pt, br), true);
+    expect(PtSearch.regionVerdict(null, 0, 0), null);
   });
 
   test('every word gets time to be highlighted', () {

@@ -500,13 +500,14 @@ class Store extends ChangeNotifier {
   bool isSubscribed(String creatorId) => subscriptions.any((c) => c.id == creatorId);
   void subscribe(Creator c) => _setSubs([c, ...subscriptions.where((s) => s.id != c.id)]);
   void unsubscribe(String creatorId) => _setSubs(subscriptions.where((s) => s.id != creatorId).toList());
-  /// European Portuguese verdicts for YouTube channels found online (`Online.isPt`), kept between sessions; no rebuild.
+  /// European Portuguese verdicts for YouTube channels found online (`PtSearch.isPt`), kept between sessions.
+  /// v2: stated country + speech (v1 verdicts were speech only and are checked again).
   late final Map<String, bool> ptChannels = {
-    for (final e in (jsonDecode(_p.getString('ptChannels') ?? '{}') as Map).entries) e.key as String: e.value == true,
+    for (final e in (jsonDecode(_p.getString('ptChannels2') ?? '{}') as Map).entries) e.key as String: e.value == true,
   };
   void setPtChannel(String cid, bool ok) {
     ptChannels[cid] = ok;
-    _p.setString('ptChannels', jsonEncode(ptChannels));
+    _p.setString('ptChannels2', jsonEncode(ptChannels));
   }
 
   void _setSubs(List<Creator> l) => _set(() => _p.setStringList('subs', [for (final c in l) jsonEncode(c.toJson())]));
